@@ -1,0 +1,3269 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+    <title>地球保衛戰：香港雙人 3D 跑酷生存戰</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <!-- 引入 Three.js 進行 3D 角色奔跑與地球災難模擬 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- 引入 Google Fonts Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            overflow-x: hidden;
+            user-select: none;
+            background: radial-gradient(circle at top, #0f172a 0%, #091526 50%, #020617 100%);
+        }
+        /* 聖誕雪花飄落動畫（柔和不遮字） */
+        @keyframes snowfall {
+            0% { transform: translateY(-10vh) translateX(0); opacity: 0.45; }
+            100% { transform: translateY(110vh) translateX(25px); opacity: 0.1; }
+        }
+        .xmas-snowflake {
+            position: fixed;
+            top: -20px;
+            color: #e0f2fe;
+            pointer-events: none;
+            z-index: 2;
+            animation: snowfall linear infinite;
+        }
+        /* 聖誕彩燈邊框發光 */
+        .xmas-border-glow {
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.25), 0 0 35px rgba(16, 185, 129, 0.2);
+        }
+        /* 3D 畫布背景容器 */
+        #three-canvas-container {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            cursor: grab;
+        }
+        #three-canvas-container:active {
+            cursor: grabbing;
+        }
+        /* 香港各區實景背景圖層（位於透明 3D 畫布後方） */
+        .scene-photo-layer {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center;
+            z-index: -2;
+            pointer-events: none;
+            transition: opacity 0.85s ease, transform 7s ease-out;
+            transform: scale(1.03);
+            filter: saturate(1.08) contrast(1.04);
+        }
+        #scene-photo-scrim {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+            background: linear-gradient(
+                to bottom,
+                rgba(2, 6, 23, 0.56) 0%,
+                rgba(2, 6, 23, 0.22) 45%,
+                rgba(2, 6, 23, 0.42) 72%,
+                rgba(2, 6, 23, 0.72) 100%
+            );
+            transition: background 0.6s ease;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            15% { transform: translate(-8px, -6px) rotate(-1.5deg); }
+            30% { transform: translate(8px, 6px) rotate(1.5deg); }
+            45% { transform: translate(-6px, 8px) rotate(-1deg); }
+            60% { transform: translate(6px, -6px) rotate(1deg); }
+            75% { transform: translate(-4px, 4px) rotate(-0.5deg); }
+        }
+        .disaster-shake {
+            animation: shake 0.6s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        .game-btn {
+            transition: all 0.12s ease;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.5);
+        }
+        .game-btn:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+        }
+        .disaster-overlay {
+            pointer-events: none;
+            transition: opacity 0.4s ease;
+        }
+        /* 長者大字體模式（一鍵放大題目、選項與介面文字） */
+        body.large-text-mode #question-text {
+            font-size: 1.45rem !important;
+            line-height: 1.5 !important;
+        }
+        @media (min-width: 640px) {
+            body.large-text-mode #question-text {
+                font-size: 1.85rem !important;
+            }
+        }
+        body.large-text-mode #p1-options button,
+        body.large-text-mode #p2-options button {
+            font-size: 1.15rem !important;
+            padding: 0.75rem 0.9rem !important;
+        }
+        @media (min-width: 640px) {
+            body.large-text-mode #p1-options button,
+            body.large-text-mode #p2-options button {
+                font-size: 1.35rem !important;
+                padding: 0.9rem 1rem !important;
+            }
+        }
+        body.large-text-mode #status-banner {
+            font-size: 1rem !important;
+            padding-top: 0.45rem !important;
+            padding-bottom: 0.45rem !important;
+        }
+        body.large-text-mode #question-category,
+        body.large-text-mode #question-timer-badge,
+        body.large-text-mode #current-station-label {
+            font-size: 0.95rem !important;
+        }
+        body.large-text-mode #p1-station-badge,
+        body.large-text-mode #p2-station-badge,
+        body.large-text-mode #p1-hp-text,
+        body.large-text-mode #p2-hp-text {
+            font-size: 0.95rem !important;
+        }
+        body.large-text-mode #menu-panel-play p,
+        body.large-text-mode #menu-panel-rules,
+        body.large-text-mode #menu-panel-about,
+        body.large-text-mode #prestart-rules-modal .space-y-2\.5,
+        body.large-text-mode #end-desc {
+            font-size: 1.125rem !important;
+            line-height: 1.65 !important;
+        }
+    </style>
+<script>document.body.className="text-white min-h-screen flex flex-col justify-between relative"</script>
+
+    <!-- 香港各區實景照片交錯背景（無圖時自動隱藏退回 3D 夜景） -->
+    <img id="scene-photo-a" src="images/01-tuen-mun.jpg" alt="香港地區實景" onerror="this.style.display='none'" class="scene-photo-layer opacity-100">
+    <img id="scene-photo-b" src="images/01-tuen-mun.jpg" alt="" onerror="this.style.display='none'" class="scene-photo-layer opacity-0">
+    <div id="scene-photo-scrim"></div>
+
+    <!-- 3D 跑道、雙人 3D 角色與地球模擬畫布 -->
+    <div id="three-canvas-container" title="可左右拖曳微調 3D 視角"></div>
+
+    <!-- 聖誕 UI 飄雪層（置於 HUD 下方避免擋字） -->
+    <div id="snow-overlay" class="pointer-events-none fixed inset-0 z-[2] overflow-hidden"></div>
+
+    <!-- 災難全螢幕濾鏡 -->
+    <div id="disaster-tint" class="disaster-overlay fixed inset-0 z-20 opacity-0"></div>
+
+    <!-- 頂部狀態列：聖誕風格雙人血量與前進進度 -->
+    <header class="relative z-10 bg-gradient-to-r from-red-950/88 via-slate-950/90 to-emerald-950/88 backdrop-blur-md border-b-2 border-amber-400/50 px-2.5 py-2 shadow-xl xmas-border-glow">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-2">
+
+            <!-- 玩家 1 狀態 -->
+            <div class="w-full md:w-[34%] bg-blue-950/80 border-2 border-sky-400/70 rounded-2xl px-3 py-2 flex items-center gap-2.5 shadow-md">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-600 flex items-center justify-center text-sm font-black shadow-lg shrink-0 border border-sky-200/50">
+                    P1
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div class="flex justify-between items-center gap-1 mb-1">
+                        <span class="font-bold text-sky-200 text-xs whitespace-nowrap">P1 (1-4)</span>
+                        <span id="p1-station-badge" class="text-[11px] font-black text-amber-300 whitespace-nowrap">📍 1/3 屯門</span>
+                        <span id="p1-hp-text" class="font-black text-white text-xs whitespace-nowrap">100 / 100</span>
+                    </div>
+                    <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                        <div id="p1-hp-bar" class="bg-gradient-to-r from-sky-400 to-cyan-200 h-full transition-all duration-300" style="width: 100%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 中央：聖誕 3D 跑道進度與氣溫 -->
+            <div class="w-full md:w-[32%] flex flex-col items-center justify-center text-center">
+                <div class="flex flex-wrap items-center justify-center gap-1.5">
+                    <button onclick="returnToMainMenu()" class="px-2 py-0.5 rounded-lg bg-amber-600/90 hover:bg-amber-500 border border-amber-200/70 text-[11px] font-black text-white cursor-pointer" title="返回主選單 Main Menu">
+                        🏠 主選單
+                    </button>
+                    <h1 class="font-black text-sm sm:text-base tracking-wider bg-gradient-to-r from-red-300 via-amber-200 to-emerald-300 bg-clip-text text-transparent">
+                        香港聖誕雙人 3D 競速戰
+                    </h1>
+                    <button id="fullscreen-toggle-btn" onclick="toggleFullscreenMode()" class="px-2 py-0.5 rounded-lg bg-sky-700/90 hover:bg-sky-600 border border-sky-300/70 text-[11px] font-black text-white cursor-pointer" title="切換全螢幕顯示">
+                        ⛶ 全螢幕
+                    </button>
+                    <button id="tts-toggle-btn" onclick="toggleTTS()" class="px-2 py-0.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 border border-emerald-300 text-[11px] font-black text-white cursor-pointer" title="切換廣東話語音讀題">
+                        🗣️ 粵語讀題開
+                    </button>
+                    <button id="font-toggle-btn" onclick="toggleLargeFont()" class="px-2 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-slate-200 cursor-pointer" title="切換長者大字體模式">
+                        🔍 標準字
+                    </button>
+                    <button id="sound-toggle-btn" onclick="toggleSound()" class="px-2 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-slate-200 cursor-pointer" title="切換音效">
+                        🔊 音效
+                    </button>
+                </div>
+                <div class="flex items-center gap-2 mt-1 text-xs font-bold whitespace-nowrap">
+                    <span class="text-rose-300">🌡️ 升溫 +<span id="global-temp">1.8</span>°C</span>
+                    <span class="text-amber-500/70">✨</span>
+                    <span id="progress-badge" class="text-amber-300">🔵第1站 VS 🔴第1站</span>
+                </div>
+            </div>
+
+            <!-- 玩家 2 狀態 -->
+            <div class="w-full md:w-[34%] bg-red-950/80 border-2 border-amber-400/70 rounded-2xl px-3 py-2 flex items-center gap-2.5 shadow-md">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-red-500 to-amber-500 flex items-center justify-center text-sm font-black shadow-lg shrink-0 border border-amber-200/50">
+                    P2
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div class="flex justify-between items-center gap-1 mb-1">
+                        <span class="font-bold text-amber-200 text-xs whitespace-nowrap">P2 (Q-R)</span>
+                        <span id="p2-station-badge" class="text-[11px] font-black text-emerald-300 whitespace-nowrap">📍 1/3 屯門</span>
+                        <span id="p2-hp-text" class="font-black text-white text-xs whitespace-nowrap">100 / 100</span>
+                    </div>
+                    <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                        <div id="p2-hp-bar" class="bg-gradient-to-r from-red-400 to-amber-300 h-full transition-all duration-300" style="width: 100%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 香港各區路線進度條（3 個香港地方站點） -->
+        <div class="max-w-7xl mx-auto mt-1.5 pt-1.5 border-t border-amber-500/20">
+            <div id="map-track" class="grid grid-cols-3 gap-2 items-center max-w-2xl mx-auto">
+                <!-- 由 JS 動態生成香港各區站點 -->
+            </div>
+        </div>
+    </header>
+
+    <!-- 主互動區域 -->
+    <main id="game-container" class="relative z-10 flex-1 max-w-7xl w-full mx-auto p-2 sm:p-3 flex flex-col justify-between pointer-events-none">
+
+        <!-- Main Menu 主選單畫面：12月聖誕主題（支援平板/小螢幕自適應滾動，確保開始按鈕完整可見） -->
+        <div id="start-screen" class="pointer-events-auto my-auto bg-gradient-to-b from-red-950/92 via-slate-900/95 to-emerald-950/92 backdrop-blur-md border-2 border-amber-400/75 rounded-3xl p-3.5 sm:p-5 text-center max-w-2xl w-full mx-auto shadow-2xl xmas-border-glow max-h-[82vh] overflow-y-auto">
+            <div class="inline-block px-3 py-0.5 rounded-full bg-red-600/30 border border-amber-300/60 text-amber-200 text-[11px] sm:text-xs font-black mb-1">
+                🎄 MAIN MENU • 12月聖誕維港燈飾特別版 ❄️
+            </div>
+            <div class="text-2xl sm:text-4xl mb-0.5">🏃‍♂️🎅🤶🏃‍♀️🇭🇰</div>
+            <h2 class="text-xl sm:text-2xl font-black mb-2 bg-gradient-to-r from-red-300 via-amber-200 to-emerald-300 bg-clip-text text-transparent">
+                香港聖誕雙人 3D 競速生存戰
+            </h2>
+
+            <!-- Main Menu 導航分頁按鈕 -->
+            <div class="grid grid-cols-4 gap-1.5 mb-2.5 bg-slate-950/80 p-1 rounded-2xl border border-amber-400/30">
+                <button id="menu-tab-play" onclick="switchMainMenuTab('play')" class="py-1.5 px-1.5 rounded-xl bg-gradient-to-r from-red-600 to-amber-600 text-white font-black text-xs sm:text-sm cursor-pointer shadow">
+                    🎮 對戰設定
+                </button>
+                <button id="menu-tab-rules" onclick="switchMainMenuTab('rules')" class="py-1.5 px-1.5 rounded-xl bg-transparent hover:bg-slate-800 text-slate-300 font-bold text-xs sm:text-sm cursor-pointer">
+                    📖 玩法規則
+                </button>
+                <button id="menu-tab-stats" onclick="switchMainMenuTab('stats')" class="py-1.5 px-1.5 rounded-xl bg-transparent hover:bg-slate-800 text-slate-300 font-bold text-xs sm:text-sm cursor-pointer">
+                    🏆 攤位榜單
+                </button>
+                <button id="menu-tab-about" onclick="switchMainMenuTab('about')" class="py-1.5 px-1.5 rounded-xl bg-transparent hover:bg-slate-800 text-slate-300 font-bold text-xs sm:text-sm cursor-pointer">
+                    🤖 AI 介紹
+                </button>
+            </div>
+
+            <!-- 分頁 1：開始對戰設定（預設顯示） -->
+            <div id="menu-panel-play">
+                <p class="text-slate-200 text-xs sm:text-sm mb-2 leading-snug">
+                    由<strong class="text-emerald-300">屯門</strong>出發穿越<strong class="text-amber-300">深水埗</strong>，衝向終點<strong class="text-red-300">中環聖誕綠地球</strong>（3 區極速賽）！
+                </p>
+
+                <!-- 遊戲模式選擇：單人挑戰 AI VS 雙人同屏對戰 -->
+                <div class="mb-2">
+                    <div class="text-xs font-bold text-slate-400 mb-1">1. 選擇對戰模式：</div>
+                    <div class="grid grid-cols-2 gap-2 max-w-md mx-auto">
+                        <button id="mode-2p" onclick="selectGameMode('2p')" class="game-btn px-3 py-1 rounded-xl border-2 border-amber-400 bg-red-900/80 text-white font-black text-xs sm:text-sm cursor-pointer">
+                            👥 雙人同屏對戰
+                        </button>
+                        <button id="mode-1p" onclick="selectGameMode('1p')" class="game-btn px-3 py-1 rounded-xl border-2 border-slate-600 bg-slate-800 text-slate-300 font-bold text-xs sm:text-sm cursor-pointer">
+                            🤖 單人挑戰 AI
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 聖誕角色換裝選擇 -->
+                <div class="mb-2 bg-slate-950/70 border border-amber-400/30 rounded-2xl p-2 max-w-xl mx-auto">
+                    <div class="text-xs font-bold text-amber-300 mb-1">2. 聖誕角色換裝（即時改變 3D 造型）：</div>
+                    <div class="grid grid-cols-2 gap-2 text-xs">
+                        <div class="bg-blue-950/60 border border-sky-400/40 rounded-xl p-1.5">
+                            <div class="font-black text-sky-200 mb-1">🔵 P1 角色造型</div>
+                            <div id="p1-costume-list" class="grid grid-cols-2 gap-1">
+                                <!-- JS 生成 P1 換裝按鈕 -->
+                            </div>
+                        </div>
+                        <div class="bg-red-950/60 border border-amber-400/40 rounded-xl p-1.5">
+                            <div id="p2-costume-label" class="font-black text-amber-200 mb-1">🔴 P2 角色造型</div>
+                            <div id="p2-costume-list" class="grid grid-cols-2 gap-1">
+                                <!-- JS 生成 P2 換裝按鈕 -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 難度與長者輔助設定 -->
+                <div class="mb-2.5">
+                    <div class="text-xs font-bold text-slate-400 mb-1">3. 難度與長者無障礙輔助：</div>
+                    <div class="flex flex-wrap justify-center gap-1.5 mb-1.5">
+                        <button id="diff-easy" onclick="selectDifficulty('easy')" class="game-btn px-3 py-1 rounded-xl border-2 border-slate-600 bg-slate-800 text-slate-300 font-bold text-xs cursor-pointer">
+                            🟢 簡單 (120 HP)
+                        </button>
+                        <button id="diff-normal" onclick="selectDifficulty('normal')" class="game-btn px-3 py-1 rounded-xl border-2 border-emerald-400 bg-emerald-900/80 text-white font-black text-xs cursor-pointer">
+                            🟡 普通 (100 HP)
+                        </button>
+                        <button id="diff-hard" onclick="selectDifficulty('hard')" class="game-btn px-3 py-1 rounded-xl border-2 border-slate-600 bg-slate-800 text-slate-300 font-bold text-xs cursor-pointer">
+                            🔴 困難 (80 HP)
+                        </button>
+                    </div>
+                    <div class="flex flex-wrap justify-center gap-1.5">
+                        <button id="menu-tts-btn" onclick="toggleTTS()" class="game-btn px-3 py-1 rounded-xl border-2 border-emerald-400 bg-emerald-900/80 text-white font-black text-xs cursor-pointer">
+                            🗣️ 廣東話讀題：開
+                        </button>
+                        <button id="font-size-normal" onclick="setLargeFont(false)" class="game-btn px-3 py-1 rounded-xl border-2 border-amber-400 bg-amber-900/70 text-white font-black text-xs cursor-pointer">
+                            🔤 標準字體
+                        </button>
+                        <button id="font-size-large" onclick="setLargeFont(true)" class="game-btn px-3 py-1 rounded-xl border-2 border-slate-600 bg-slate-800 text-slate-200 font-bold text-xs cursor-pointer">
+                            🔍 長者大字體 (A+)
+                        </button>
+                    </div>
+                </div>
+
+                <button onclick="openPrestartRules()" class="game-btn bg-gradient-to-r from-red-600 via-amber-500 to-emerald-600 hover:from-red-500 hover:to-emerald-500 text-white font-black text-base sm:text-lg px-8 py-2 rounded-2xl cursor-pointer border border-amber-200/60">
+                    🎄 聖誕夜由屯門開跑！
+                </button>
+            </div>
+
+            <!-- 分頁 2：攤位玩法與操作規則 -->
+            <div id="menu-panel-rules" class="hidden text-left bg-slate-950/85 border border-amber-400/40 rounded-2xl p-4 mb-3 space-y-2.5 text-xs sm:text-sm">
+                <div class="font-black text-amber-300 text-base text-center mb-1">⚡ 30 秒睇明雙人／單人鬥快玩法</div>
+                <div class="flex items-start gap-2">
+                    <span class="text-lg">1️⃣</span>
+                    <div><strong class="text-sky-300">雙人對戰或單人挑戰 AI：</strong>每題限時 10 秒並支援廣東話自動讀題！P1 按 <code class="bg-slate-800 px-1.5 py-0.5 rounded text-amber-300">1 2 3 4</code>，P2 按 <code class="bg-slate-800 px-1.5 py-0.5 rounded text-amber-300">Q W E R</code>（單人模式由 AI 自動操作 P2 搶答）！</div>
+                </div>
+                <div class="flex items-start gap-2">
+                    <span class="text-lg">2️⃣</span>
+                    <div><strong class="text-emerald-300">答啱獨自衝刺領先：</strong>搶先答對的玩家會向前衝刺 1 個香港地區，在 3D 跑道上把對手甩在身後，並降低全球暖化溫度！</div>
+                </div>
+                <div class="flex items-start gap-2">
+                    <span class="text-lg">3️⃣</span>
+                    <div><strong class="text-rose-300">答錯觸發極端天氣（淘汰機制）：</strong>答錯會令全球升溫並觸發香港熱浪、黑雨或十號風球，主要扣除本人生命值；<strong>若其中一位玩家 HP 歸零倒下，另一位玩家直接獲勝！</strong></div>
+                </div>
+                <div class="flex items-start gap-2">
+                    <span class="text-lg">4️⃣</span>
+                    <div><strong class="text-amber-300">善用 3R 環保支援技：</strong>每局共用 1 次機會使用「🛰️ 刪2錯項」、「💉 雙人+20血」或「🛡️ 護盾」，率先衝過 3 區抵達「中環・綠地球」即登上攤位排行榜！</div>
+                </div>
+                <div class="pt-2 text-center">
+                    <button onclick="switchMainMenuTab('play')" class="game-btn bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm px-6 py-2 rounded-xl cursor-pointer">
+                        ✅ 明白！返回準備開跑
+                    </button>
+                </div>
+            </div>
+
+            <!-- 分頁 3：攤位今日過關統計與排行榜 -->
+            <div id="menu-panel-stats" class="hidden text-left bg-slate-950/85 border border-amber-400/40 rounded-2xl p-4 mb-3 space-y-3 text-xs sm:text-sm">
+                <div class="flex items-center justify-between">
+                    <div class="font-black text-amber-300 text-base">🏆 攤位今日過關統計 & 最快通關榜</div>
+                    <button onclick="resetBoothStats()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-rose-900/80 border border-slate-600 text-[11px] text-slate-300 cursor-pointer">
+                        🗑️ 重設今日紀錄
+                    </button>
+                </div>
+
+                <!-- 今日數據概覽卡 -->
+                <div class="grid grid-cols-3 gap-2 text-center">
+                    <div class="bg-slate-900/90 border border-sky-500/40 rounded-xl p-2">
+                        <div class="text-[11px] text-slate-400">今日總挑戰局數</div>
+                        <div id="stat-total-games" class="text-lg sm:text-xl font-black text-sky-300">0 局</div>
+                    </div>
+                    <div class="bg-slate-900/90 border border-emerald-500/40 rounded-xl p-2">
+                        <div class="text-[11px] text-slate-400">今日成功過關</div>
+                        <div id="stat-total-wins" class="text-lg sm:text-xl font-black text-emerald-300">0 次</div>
+                    </div>
+                    <div class="bg-slate-900/90 border border-amber-500/40 rounded-xl p-2">
+                        <div class="text-[11px] text-slate-400">今日最快紀錄</div>
+                        <div id="stat-best-time" class="text-lg sm:text-xl font-black text-amber-300">-- 秒</div>
+                    </div>
+                </div>
+
+                <!-- Top 5 排行榜列表 -->
+                <div class="bg-slate-900/80 border border-slate-700 rounded-xl p-2.5">
+                    <div class="text-xs font-bold text-slate-300 mb-1.5">🥇 今日最快通關 Top 5 英雄榜：</div>
+                    <div id="leaderboard-list" class="space-y-1.5 max-h-36 overflow-y-auto">
+                        <!-- JS 動態生成排行榜 -->
+                    </div>
+                </div>
+
+                <div class="pt-1 text-center">
+                    <button onclick="switchMainMenuTab('play')" class="game-btn bg-amber-600 hover:bg-amber-500 text-white font-black text-sm px-6 py-2 rounded-xl cursor-pointer">
+                        🎮 立即挑戰衝榜！
+                    </button>
+                </div>
+            </div>
+
+            <!-- 分頁 4：AI 製作介紹與攤位理念 -->
+            <div id="menu-panel-about" class="hidden text-left bg-slate-950/85 border border-amber-400/40 rounded-2xl p-4 mb-3 space-y-2.5 text-xs sm:text-sm">
+                <div class="font-black text-emerald-300 text-base text-center mb-1">🤖 AI 協作開發亮點與環保理念</div>
+                <p class="text-slate-200 leading-relaxed">
+                    本遊戲由團隊運用 <strong class="text-amber-300">AI 輔助編程與 3D 場景建構</strong> 打造，結合 <strong class="text-sky-300">Three.js 實時 3D 渲染</strong>、廣東話語音讀題（TTS）與香港本地社區特色。
+                </p>
+                <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-2.5 space-y-1 text-xs text-slate-300">
+                    <div>🏙️ <strong>香港 3 區極速路線：</strong>屯門 → 深水埗 → 中環・綠地球</div>
+                    <div>♻️ <strong>環保教育核心：</strong>透過雙人或人機搶答認識減廢、重用、回收（3R）與應對全球暖化極端天氣。</div>
+                    <div>👴 <strong>長者友善設計：</strong>內置長者放大字體（A+）與廣東話自動讀題，老少咸宜！</div>
+                </div>
+                <div class="pt-1 text-center">
+                    <button onclick="switchMainMenuTab('play')" class="game-btn bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm px-6 py-2 rounded-xl cursor-pointer">
+                        🎄 返回開始遊戲
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 遊戲進行中畫面 -->
+        <div id="play-screen" class="hidden flex-1 flex flex-col justify-between gap-2">
+
+            <!-- 上半部：香港地區實景卡片 + 題目與 3R 技能面板 -->
+            <div class="pointer-events-auto flex flex-col items-center gap-2 w-full">
+
+                <!-- 地區實景提示卡片與 3R 團隊支援技能列 -->
+                <div class="w-full max-w-4xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 bg-slate-950/85 backdrop-blur-md border border-amber-400/40 rounded-2xl px-3 py-1.5 shadow-lg">
+                        <img id="district-thumb" src="images/01-tuen-mun.jpg" alt="地區縮圖" onerror="this.style.display='none'" class="w-10 h-10 rounded-xl object-cover border border-amber-300/50 shrink-0">
+                        <div class="min-w-0">
+                            <div id="district-card-title" class="text-xs font-black text-amber-300 truncate">📍 第1站：屯門</div>
+                            <div id="district-card-desc" class="text-[11px] text-slate-300 truncate">新界西環保起點・輕鐵綠化帶</div>
+                        </div>
+                    </div>
+
+                    <!-- 3R 環保支援技（每局共用各 1 次） -->
+                    <div class="flex items-center justify-center gap-1.5 bg-slate-950/85 backdrop-blur-md border border-emerald-400/40 rounded-2xl px-2.5 py-1.5 shadow-lg">
+                        <span class="text-[11px] font-black text-emerald-300 hidden lg:inline">♻️ 3R支援：</span>
+                        <button id="skill-scan" onclick="useTeamSkill('scan')" class="game-btn px-2.5 py-1 rounded-xl bg-emerald-800 hover:bg-emerald-700 border border-emerald-400/60 text-white font-bold text-xs cursor-pointer" title="Reduce 減廢：剔除 2 個錯誤選項">
+                            🛰️ 刪2錯項
+                        </button>
+                        <button id="skill-heal" onclick="useTeamSkill('heal')" class="game-btn px-2.5 py-1 rounded-xl bg-cyan-800 hover:bg-cyan-700 border border-cyan-400/60 text-white font-bold text-xs cursor-pointer" title="Reuse 重用：雙人同時恢復 20 HP">
+                            💉 雙人+20血
+                        </button>
+                        <button id="skill-shield" onclick="useTeamSkill('shield')" class="game-btn px-2.5 py-1 rounded-xl bg-amber-700 hover:bg-amber-600 border border-amber-400/60 text-white font-bold text-xs cursor-pointer" title="Recycle 回收：免疫下一次災難傷害">
+                            🛡️ 護盾
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 中央環保題目卡 + 10秒倒數計時器 -->
+                <div class="w-full max-w-4xl bg-slate-950/90 backdrop-blur-md border-2 border-amber-400/75 rounded-3xl p-3 sm:p-4 shadow-2xl xmas-border-glow">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                        <span id="question-category" class="text-xs font-black px-2.5 py-0.5 rounded-full bg-red-600/40 text-amber-200 border border-amber-400/50">
+                            🎄 環保常識
+                        </span>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span id="question-timer-badge" class="text-xs font-black px-2.5 py-0.5 rounded-full bg-amber-500/25 text-amber-200 border border-amber-400/60 tabular-nums">
+                                ⏱️ 10.0s
+                            </span>
+                            <button onclick="speakCurrentQuestion(true)" class="text-xs font-black px-2 py-0.5 rounded-full bg-emerald-600/80 hover:bg-emerald-500 text-white border border-emerald-300/60 cursor-pointer" title="重新用廣東話讀出題目">
+                                🔊 重聽讀題
+                            </button>
+                            <span id="current-station-label" class="text-xs font-bold text-emerald-300">
+                                🏁 領先站點：屯門（平手）
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- 10 秒倒數進度條 -->
+                    <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden mb-2">
+                        <div id="question-timer-bar" class="bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 h-full transition-all duration-100" style="width: 100%"></div>
+                    </div>
+
+                    <h3 id="question-text" class="text-base sm:text-xl font-black text-white text-center leading-snug">
+                        題目載入中...
+                    </h3>
+
+                    <div id="status-banner" class="mt-1.5 text-center text-xs font-bold py-1 px-3 rounded-xl bg-slate-800/90 text-amber-300 border border-slate-700">
+                        ⚡ 雙人同時搶答中！最快答啱可帶動 3D 小人向前衝刺！
+                    </div>
+                </div>
+
+                <div id="sprint-callout" class="hidden px-5 py-2 rounded-full bg-emerald-500/95 text-white font-black text-sm sm:text-lg shadow-lg animate-bounce border border-emerald-200/70">
+                    🏃‍♂️🏃‍♀️ 雙人加速向前衝刺中！
+                </div>
+            </div>
+
+            <!-- 下半部：左邊 P1 作答面板 + 右邊 P2 作答面板 (聖誕風格) -->
+            <div class="pointer-events-auto grid grid-cols-1 md:grid-cols-2 gap-2.5 w-full">
+
+                <!-- 玩家 1 獨立作答區 (左側：聖誕冰雪藍) -->
+                <div id="p1-panel" class="bg-gradient-to-br from-blue-950/88 to-slate-950/90 backdrop-blur-md border-2 border-sky-400/70 rounded-2xl p-2.5 shadow-xl">
+                    <div class="flex justify-between items-center mb-1.5">
+                        <span class="font-black text-sky-200 text-xs sm:text-sm flex items-center gap-1.5">
+                            🔵 玩家 1 作答區 <span class="text-xs font-normal text-sky-300">(鍵盤 1 / 2 / 3 / 4)</span>
+                        </span>
+                        <span id="p1-status-tag" class="text-xs px-2 py-0.5 rounded bg-sky-500/30 text-sky-100 font-bold">準備就緒</span>
+                    </div>
+                    <div id="p1-options" class="grid grid-cols-2 gap-1.5">
+                        <!-- JS 生成 P1 選項 -->
+                    </div>
+                </div>
+
+            <!-- 玩家 2 獨立作答區 (右側：聖誕暖紅金 / 單人模式為 AI 聖誕老人) -->
+                <div id="p2-panel" class="bg-gradient-to-br from-red-950/88 to-slate-950/90 backdrop-blur-md border-2 border-amber-400/70 rounded-2xl p-2.5 shadow-xl">
+                    <div class="flex justify-between items-center mb-1.5">
+                        <span id="p2-panel-title" class="font-black text-amber-200 text-xs sm:text-sm flex items-center gap-1.5">
+                            🔴 玩家 2 作答區 <span class="text-xs font-normal text-amber-300">(鍵盤 Q / W / E / R)</span>
+                        </span>
+                        <span id="p2-status-tag" class="text-xs px-2 py-0.5 rounded bg-red-500/30 text-amber-100 font-bold">準備就緒</span>
+                    </div>
+                    <div id="p2-options" class="grid grid-cols-2 gap-1.5">
+                        <!-- JS 生成 P2 選項 -->
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- 遊戲結束畫面 (勝利或失敗) -->
+        <div id="end-screen" class="hidden pointer-events-auto my-auto bg-slate-900/92 backdrop-blur-md border-2 border-slate-600 rounded-3xl p-6 sm:p-8 text-center max-w-xl mx-auto shadow-2xl">
+            <div id="end-icon" class="text-6xl mb-3">🌍✨</div>
+            <h2 id="end-title" class="text-2xl sm:text-3xl font-black mb-2 text-amber-300">
+                遊戲結束
+            </h2>
+            <p id="end-desc" class="text-slate-200 text-sm sm:text-base mb-4 leading-relaxed">
+                你們並肩奔跑穿越所有受災城市，成功抵達終點地球！
+            </p>
+            <div id="end-booth-tip" class="mb-5 px-4 py-2.5 rounded-2xl bg-amber-500/20 border border-amber-400/70 text-amber-200 font-black text-sm sm:text-base shadow-md">
+                🎉 你玩完勝利啦。你可以試吓其他攤位！
+            </div>
+            <div class="bg-slate-950/90 rounded-2xl p-4 mb-5 grid grid-cols-3 gap-2 text-center border border-slate-700">
+                <div>
+                    <div class="text-xs text-slate-400">P1 剩餘血量</div>
+                    <div id="end-p1-hp" class="text-lg font-black text-sky-400">80 HP</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-400">最終全球升溫</div>
+                    <div id="end-temp" class="text-lg font-black text-amber-400">+1.2°C</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-400">P2 剩餘血量</div>
+                    <div id="end-p2-hp" class="text-lg font-black text-amber-400">70 HP</div>
+                </div>
+            </div>
+            <div class="flex flex-wrap justify-center gap-3">
+                <button onclick="startGame()" class="game-btn bg-gradient-to-r from-emerald-500 to-cyan-600 hover:from-emerald-400 hover:to-cyan-500 text-white font-black text-base sm:text-lg px-6 py-3 rounded-2xl cursor-pointer">
+                    🔄 雙人再跑一次
+                </button>
+                <button onclick="returnToMainMenu()" class="game-btn bg-slate-800 hover:bg-slate-700 border border-amber-400/60 text-amber-200 font-black text-base sm:text-lg px-6 py-3 rounded-2xl cursor-pointer">
+                    🏠 返回主選單
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- 開波前規則確認彈窗 -->
+    <div id="prestart-rules-modal" class="hidden fixed inset-0 z-30 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-gradient-to-b from-red-950/95 via-slate-900/98 to-emerald-950/95 border-2 border-amber-400/80 rounded-3xl p-5 sm:p-6 max-w-lg w-full shadow-2xl xmas-border-glow text-left">
+            <div class="text-center mb-3">
+                <div class="inline-block px-3 py-0.5 rounded-full bg-amber-500/20 border border-amber-300/60 text-amber-200 text-xs font-black mb-1.5">
+                    📖 開跑前必讀規則
+                </div>
+                <h3 class="text-xl sm:text-2xl font-black text-white">⚡ 30 秒睇明雙人鬥快玩法</h3>
+                <div id="prestart-diff-badge" class="text-xs font-bold text-emerald-300 mt-1">目前難度：普通 (100 HP)</div>
+            </div>
+
+            <div class="bg-slate-950/85 border border-amber-400/35 rounded-2xl p-3.5 space-y-2.5 text-xs sm:text-sm mb-4">
+                <div class="flex items-start gap-2">
+                    <span class="text-base shrink-0">1️⃣</span>
+                    <div><strong class="text-sky-300">雙人 10 秒即時搶答：</strong>每題限時 10 秒！P1 按 <code class="bg-slate-800 px-1.5 py-0.5 rounded text-amber-300">1 2 3 4</code>，P2 按 <code class="bg-slate-800 px-1.5 py-0.5 rounded text-amber-300">Q W E R</code>（或直接點擊選項）。</div>
+                </div>
+                <div class="flex items-start gap-2">
+                    <span class="text-base shrink-0">2️⃣</span>
+                    <div><strong class="text-emerald-300">答啱衝刺領先：</strong>搶先答對即向前衝 1 個地區，把對手甩在身後並為地球降溫！</div>
+                </div>
+                <div class="flex items-start gap-2">
+                    <span class="text-base shrink-0">3️⃣</span>
+                    <div><strong class="text-rose-300">答錯受災扣血：</strong>觸發極端天氣扣除本人 HP（對手僅受輕微波及，最多扣至 1 HP）；<strong>對手 HP 歸零亦算你勝出！</strong></div>
+                </div>
+                <div class="flex items-start gap-2">
+                    <span class="text-base shrink-0">4️⃣</span>
+                    <div><strong class="text-amber-300">3R 共用支援技：</strong>每局各有 1 次「🛰️ 刪2錯項」、「💉 雙人+20血」與「🛡️ 護盾」，率先衝過 3 區抵達終點「中環・綠地球」即奪冠！</div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-center gap-3">
+                <button onclick="closePrestartRules()" class="game-btn px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-sm cursor-pointer">
+                    ← 返回設定
+                </button>
+                <button onclick="confirmStartFromRules()" class="game-btn flex-1 bg-gradient-to-r from-emerald-500 to-cyan-600 hover:from-emerald-400 hover:to-cyan-500 text-white font-black text-base px-6 py-2.5 rounded-xl cursor-pointer border border-emerald-200/60">
+                    🚀 明白，正式開跑！
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 香港 3 區極速賽道、難度設定、災難與 21 題環保題庫
+        // ==========================================
+        const MAP_STATIONS = [
+            {
+                name: '屯門',
+                icon: '🚈',
+                desc: '新界西環保起點・輕鐵綠化走廊',
+                photo: 'images/01-tuen-mun.jpg',
+                buildingType: 'tuenmun',
+                propType: 'lightrail',
+                fogColor: 0x061426,
+                fogDensity: 0.013,
+                roadColor: 0x1e293b,
+                edgeColor: 0x38bdf8,
+                stripeA: 0x38bdf8,
+                stripeB: 0x10b981
+            },
+            {
+                name: '深水埗',
+                icon: '🏮',
+                desc: '九龍舊區活化・社區減廢回收站',
+                photo: 'images/02-sham-shui-po.jpg',
+                buildingType: 'shamshuipo',
+                propType: 'neon',
+                fogColor: 0x140b24,
+                fogDensity: 0.014,
+                roadColor: 0x27272a,
+                edgeColor: 0xf43f5e,
+                stripeA: 0xf43f5e,
+                stripeB: 0xfacc15
+            },
+            {
+                name: '中環・綠地球',
+                icon: '🎄',
+                desc: '維港聖誕終點・零碳綠色都會',
+                photo: 'images/03-central.jpg',
+                buildingType: 'central',
+                propType: 'finale',
+                fogColor: 0x041a18,
+                fogDensity: 0.012,
+                roadColor: 0x0f172a,
+                edgeColor: 0xfacc15,
+                stripeA: 0xef4444,
+                stripeB: 0x10b981
+            }
+        ];
+
+        const DIFFICULTIES = {
+            easy: { label: '簡單', hp: 120, damage: 15, partnerDamage: 5 },
+            normal: { label: '普通', hp: 100, damage: 22, partnerDamage: 8 },
+            hard: { label: '困難', hp: 80, damage: 30, partnerDamage: 12 }
+        };
+
+        const DISASTERS = [
+            { name: '十號超強颱風', icon: '🌀', color: 'rgba(56, 189, 248, 0.35)', tempAdd: 0.2 },
+            { name: '黑色暴雨水浸', icon: '⛈️', color: 'rgba(59, 130, 246, 0.38)', tempAdd: 0.2 },
+            { name: '酷熱天氣熱浪', icon: '🔥', color: 'rgba(249, 115, 22, 0.38)', tempAdd: 0.3 },
+            { name: '空氣污染霧霾', icon: '🌫️', color: 'rgba(168, 85, 247, 0.32)', tempAdd: 0.2 }
+        ];
+
+        const QUESTIONS = [
+            { category: '3R 減廢原則', q: '環保「3R」原則中，哪一項排在最優先位置，從源頭減少浪費？', options: ['Reduce（減少使用）', 'Recycle（循環再造）', 'Replace（隨意替換）', 'Repeat（重複購買）'], answer: 0 },
+            { category: '香港回收分類', q: '香港三色回收桶中，「啡色」回收桶是用來收集哪類物品？', options: ['廢紙', '金屬', '塑膠', '玻璃樽'], answer: 0 },
+            { category: '香港回收分類', q: '香港三色回收桶中，「黃色」回收桶主要收集什麼？', options: ['鋁罐及金屬', '廢紙箱', '廚餘果皮', '舊衣物'], answer: 0 },
+            { category: '香港回收分類', q: '在「藍色」三色回收桶應該投入哪一種可回收物？', options: ['塑膠樽及膠容器', '電池及燈管', '玻璃飲品樽', '陶瓷碗碟'], answer: 0 },
+            { category: '全球暖化', q: '下列哪種氣體是導致全球暖化與溫室效應加劇的主要溫室氣體？', options: ['二氧化碳 (CO₂)', '氧氣 (O₂)', '氮氣 (N₂)', '氦氣 (He)'], answer: 0 },
+            { category: '低碳交通', q: '在香港市區短途出行，哪種方式產生的碳排放最低？', options: ['步行或乘搭電車/港鐵', '一人駕駛私家車', '乘搭的士空轉引擎', '乘坐直升機'], answer: 0 },
+            { category: '家居節能', q: '夏天使用冷氣機時，香港政府建議將室溫維持在多少度最環保省電？', options: ['25.5°C', '18°C', '20°C', '30°C'], answer: 0 },
+            { category: '香港減廢', q: '香港推行的「走塑」管制措施，主要目的是減少哪類即棄用品？', options: ['即棄膠餐具及發泡膠', '可重用不鏽鋼水樽', '環保布袋', '陶瓷餐具'], answer: 0 },
+            { category: '聖誕環保', q: '12 月聖誕節派對過後，禮物包裝紙和完好的聖誕裝飾應該怎樣處理？', options: ['妥善摺好留待明年重用 (Reuse)', '全部當一般垃圾丟棄', '在郊野公園焚燒', '隨手丟進海港'], answer: 0 },
+            { category: '海洋保育', q: '微塑膠進入海洋後，最終會如何影響人類與生態？', options: ['被魚類吞食並沿食物鏈影響人類', '自動變成海洋生物養分', '令海水變得更清澈', '完全不會對環境有影響'], answer: 0 },
+            { category: '能源轉型', q: '以下哪一種屬於潔淨的可再生能源？', options: ['太陽能與風能', '燃燒煤炭發電', '燃燒重油發電', '柴油發電機'], answer: 0 },
+            { category: '珍惜食物', q: '外出用餐點菜時，哪種做法最能減少「廚餘」產生？', options: ['按食量點餐，吃不完自備盒打包', '為面子點滿整桌菜剩一半', '只吃肉類把蔬菜全倒掉', '每道菜只試一口便丟棄'], answer: 0 },
+            { category: '家電省電', q: '離開房間或不用電腦電視時，關掉備用電源（拔插頭或關拖板）可以？', options: ['減少備用電力浪費及碳排放', '令電器更快損壞', '增加每度電費單價', '沒有任何省電作用'], answer: 0 },
+            { category: '氣候變化', q: '全球平均氣溫持續上升，會導致極地冰川融化並引發什麼後果？', options: ['海平面上升威脅沿海城市', '全球沙漠面積縮減一半', '香港冬天不再下雨', '海水溫度下降結冰'], answer: 0 },
+            { category: '綠色消費', q: '購買家電時，留意貼有香港機電工程署「1 級能源標籤」代表什麼？', options: ['能源效益最高、最省電', '耗電量最高、最費電', '只能用電池運作', '必須每天維修一次'], answer: 0 },
+            { category: '香港社區回收', q: '市民將乾淨回收物帶到香港「綠在區區」回收環保站，可以賺取什麼積分換禮品？', options: ['綠綠賞 (GREEN$) 積分', '八達通負數罰款', '停車違例扣分', '機場離境稅券'], answer: 0 },
+            { category: '綠色交通', q: '香港積極推動電動車普及化，相比傳統燃油車有什麼主要環保優點？', options: ['減少路邊廢氣及溫室氣體排放', '排放更多黑煙', '消耗更多汽油', '製造更大引擎噪音'], answer: 0 },
+            { category: '郊野保育', q: '12 月香港天氣乾燥，前往郊野公園行山遠足時應如何預防山火？', options: ['切勿在非指定地點生火或亂丟煙蒂', '在草地上隨意燒烤', '點燃孔明燈祈福', '把玻璃樽留在草叢暴曬'], answer: 0 },
+            { category: '節約用水', q: '為什麼「節約用水」同時也能減少香港的碳排放？', options: ['食水處理及泵送過程需要消耗大量電力', '自來水本身含有石油', '水龍頭會釋放二氧化碳', '水庫會自行發熱'], answer: 0 },
+            { category: '源頭減廢', q: '買外賣飲品時，自備隨行杯除了減少塑膠廢物，許多香港咖啡店還會提供什麼鼓勵？', options: ['自備杯折扣優惠', '額外收取雙倍杯費', '拒絕提供飲品', '強迫購買膠袋'], answer: 0 },
+            { category: '極端天氣', q: '全球暖化下，為何 12 月冬季有時仍會出現突發性的極端寒潮或反常暴雨？', options: ['氣候系統失衡導致極端天氣更頻繁', '地球停止自轉', '太陽突然熄滅', '香港搬到了北極圈'], answer: 0 }
+        ];
+
+        // ==========================================
+        // 2. Web Audio 音效系統（無背景音樂，僅保留互動提示音效）
+        // ==========================================
+        let soundEnabled = true;
+        let audioCtx = null;
+
+        function ensureAudioCtx() {
+            if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const btn = document.getElementById('sound-toggle-btn');
+            if (btn) {
+                btn.innerText = soundEnabled ? '🔊 音效' : '🔇 靜音';
+            }
+        }
+
+        function updateFullscreenButtonUI(isFull) {
+            const btn = document.getElementById('fullscreen-toggle-btn');
+            if (!btn) return;
+            btn.innerText = isFull ? '🗗 退出全螢幕' : '⛶ 全螢幕';
+            btn.className = isFull
+                ? "px-2 py-0.5 rounded-lg bg-amber-600 hover:bg-amber-500 border border-amber-200 text-[11px] font-black text-white cursor-pointer"
+                : "px-2 py-0.5 rounded-lg bg-sky-700/90 hover:bg-sky-600 border border-sky-300/70 text-[11px] font-black text-white cursor-pointer";
+        }
+
+        async function toggleFullscreenMode() {
+            const docEl = document.documentElement;
+            const isNativeFull = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+
+            if (!isNativeFull) {
+                try {
+                    if (docEl.requestFullscreen) {
+                        await docEl.requestFullscreen();
+                    } else if (docEl.webkitRequestFullscreen) {
+                        docEl.webkitRequestFullscreen();
+                    }
+                    updateFullscreenButtonUI(true);
+                } catch (err) {
+                    // iPad Safari / iframe 環境受限時，自動隱藏網址列並捲動至頂部以最大化視窗
+                    window.scrollTo(0, 1);
+                    const banner = document.getElementById('status-banner');
+                    if (banner) {
+                        banner.innerText = "📱 提示：iPad 瀏覽器請點擊右上方「分享」→「加入主畫面」或頁面右下角展開全螢幕！";
+                    }
+                }
+            } else {
+                try {
+                    if (document.exitFullscreen) {
+                        await document.exitFullscreen();
+                    } else if (document.webkitExitFullscreen) {
+                        document.webkitExitFullscreen();
+                    }
+                } catch (err) {
+                    // 忽略退出全螢幕例外
+                }
+                updateFullscreenButtonUI(false);
+            }
+        }
+
+        document.addEventListener('fullscreenchange', () => {
+            updateFullscreenButtonUI(Boolean(document.fullscreenElement));
+        });
+        document.addEventListener('webkitfullscreenchange', () => {
+            updateFullscreenButtonUI(Boolean(document.webkitFullscreenElement));
+        });
+
+        function playSfx(type) {
+            if (!soundEnabled) return;
+            ensureAudioCtx();
+            if (!audioCtx) return;
+
+            try {
+                const now = audioCtx.currentTime;
+                if (type === 'correct') {
+                    [523.25, 659.25, 783.99].forEach((freq, i) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.type = 'triangle';
+                        o.frequency.setValueAtTime(freq, now + i * 0.08);
+                        g.gain.setValueAtTime(0.16, now + i * 0.08);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.22);
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.start(now + i * 0.08);
+                        o.stop(now + i * 0.08 + 0.24);
+                    });
+                } else if (type === 'wrong') {
+                    const o = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o.type = 'sawtooth';
+                    o.frequency.setValueAtTime(190, now);
+                    o.frequency.linearRampToValueAtTime(110, now + 0.35);
+                    g.gain.setValueAtTime(0.18, now);
+                    g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+                    o.connect(g);
+                    g.connect(audioCtx.destination);
+                    o.start(now);
+                    o.stop(now + 0.4);
+                } else if (type === 'tick') {
+                    const o = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o.type = 'sine';
+                    o.frequency.setValueAtTime(880, now);
+                    g.gain.setValueAtTime(0.1, now);
+                    g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                    o.connect(g);
+                    g.connect(audioCtx.destination);
+                    o.start(now);
+                    o.stop(now + 0.1);
+                } else if (type === 'skill') {
+                    [440, 659.25, 880].forEach((freq, i) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.type = 'sine';
+                        o.frequency.setValueAtTime(freq, now + i * 0.06);
+                        g.gain.setValueAtTime(0.13, now + i * 0.06);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.18);
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.start(now + i * 0.06);
+                        o.stop(now + i * 0.06 + 0.2);
+                    });
+                } else if (type === 'win') {
+                    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.type = 'triangle';
+                        o.frequency.setValueAtTime(freq, now + i * 0.12);
+                        g.gain.setValueAtTime(0.18, now + i * 0.12);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.35);
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.start(now + i * 0.12);
+                        o.stop(now + i * 0.12 + 0.38);
+                    });
+                } else if (type === 'lose') {
+                    [330, 277.18, 220].forEach((freq, i) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.type = 'sawtooth';
+                        o.frequency.setValueAtTime(freq, now + i * 0.16);
+                        g.gain.setValueAtTime(0.14, now + i * 0.16);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.16 + 0.28);
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.start(now + i * 0.16);
+                        o.stop(now + i * 0.16 + 0.3);
+                    });
+                }
+            } catch (e) {
+                // 忽略音訊播放例外
+            }
+        }
+
+        // ==========================================
+        // 2.2 Three.js 3D 場景全域變數與背景照片切換
+        // ==========================================
+        let scene = null, camera = null, renderer = null, animClock = null;
+        let roadMesh = null, roadEdgeMeshes = [], roadStripes = [];
+        let cityBuildings = [], christmasTrees = [], districtProps = [], stationGates = [];
+        let runnerP1 = null, runnerP2 = null;
+        let earthGroup = null, earthMesh = null, earthContinentGroup = null, earthGlow = null;
+        let snowParticles = null, disasterParticles = null;
+
+        let p1RunCycle = 0, p2RunCycle = 0;
+        let p1SprintBoost = 1.0, p2SprintBoost = 1.0;
+        let p1StumbleTimer = 0, p2StumbleTimer = 0;
+        let disasterBurstTimer = 0;
+        let earthHeatLevel = 0.4;
+        let currentVisualStationIdx = -1;
+        let activeBgLayer = 'a';
+        let isDragging = false, prevMouseX = 0, cameraOffsetX = 0;
+
+        function switchBackgroundPhoto(photoUrl) {
+            const imgA = document.getElementById('scene-photo-a');
+            const imgB = document.getElementById('scene-photo-b');
+            if (!imgA || !imgB) return;
+
+            const nextImg = activeBgLayer === 'a' ? imgB : imgA;
+            const currImg = activeBgLayer === 'a' ? imgA : imgB;
+            nextImg.style.display = '';
+            nextImg.src = photoUrl;
+            nextImg.classList.remove('opacity-0');
+            nextImg.classList.add('opacity-100');
+            currImg.classList.remove('opacity-100');
+            currImg.classList.add('opacity-0');
+            activeBgLayer = activeBgLayer === 'a' ? 'b' : 'a';
+        }
+
+        // ==========================================
+        // 2.5 長者大字體模式、廣東話讀題 (TTS) 與聖誕角色換裝設定
+        // ==========================================
+        let isLargeFont = false;
+        let ttsEnabled = true;
+
+        const COSTUMES = {
+            santa: { id: 'santa', name: '聖誕老人', icon: '🎅', shirt: 0xdc2626, pants: 0x7f1d1d, hat: 0xef4444, scarf: 0xffffff, hatType: 'santa' },
+            reindeer: { id: 'reindeer', name: '聖誕馴鹿', icon: '🦌', shirt: 0x92400e, pants: 0x451a03, hat: 0xb45309, scarf: 0xef4444, hatType: 'reindeer' },
+            elf: { id: 'elf', name: '環保小精靈', icon: '🧝', shirt: 0x059669, pants: 0x064e3b, hat: 0x10b981, scarf: 0xfacc15, hatType: 'elf' },
+            snowman: { id: 'snowman', name: '冰雪雪人', icon: '⛄', shirt: 0xf8fafc, pants: 0x0284c7, hat: 0x1e293b, scarf: 0x38bdf8, hatType: 'snowman' }
+        };
+
+        let p1CostumeKey = 'santa';
+        let p2CostumeKey = 'reindeer';
+
+        function speakTextCantonese(text) {
+            if (!ttsEnabled || !('speechSynthesis' in window)) return;
+            try {
+                window.speechSynthesis.cancel();
+                const utter = new SpeechSynthesisUtterance(text);
+                utter.lang = 'zh-HK';
+                utter.rate = 0.96;
+                utter.pitch = 1.05;
+                const voices = window.speechSynthesis.getVoices();
+                const hkVoice = voices.find(v => v.lang && (v.lang.includes('zh-HK') || v.lang.includes('yue')));
+                if (hkVoice) utter.voice = hkVoice;
+                window.speechSynthesis.speak(utter);
+            } catch (err) {
+                // 忽略不支援語音合成之瀏覽器錯誤
+            }
+        }
+
+        function speakCurrentQuestion(force = false) {
+            if (!gameState.currentQuestion) return;
+            if (!ttsEnabled && !force) return;
+            if (force && !ttsEnabled) {
+                toggleTTS(true);
+                return;
+            }
+            const optsText = gameState.shuffledOptions
+                .map((opt, idx) => `${['A', 'B', 'C', 'D'][idx]}，${opt}`)
+                .join('；');
+            speakTextCantonese(`${gameState.currentQuestion.q}。選項有：${optsText}`);
+        }
+
+        function toggleTTS(forceState) {
+            ttsEnabled = typeof forceState === 'boolean' ? forceState : !ttsEnabled;
+            if (!ttsEnabled && 'speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+            const topBtn = document.getElementById('tts-toggle-btn');
+            if (topBtn) {
+                topBtn.innerText = ttsEnabled ? '🗣️ 粵語讀題開' : '🔇 讀題關';
+                topBtn.className = ttsEnabled
+                    ? "px-2 py-0.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 border border-emerald-300 text-[11px] font-black text-white cursor-pointer"
+                    : "px-2 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-slate-300 cursor-pointer";
+            }
+            const menuBtn = document.getElementById('menu-tts-btn');
+            if (menuBtn) {
+                menuBtn.innerText = ttsEnabled ? '🗣️ 廣東話讀題：開' : '🔇 廣東話讀題：關';
+                menuBtn.className = ttsEnabled
+                    ? "game-btn px-3 py-1 rounded-xl border-2 border-emerald-400 bg-emerald-900/80 text-white font-black text-xs cursor-pointer"
+                    : "game-btn px-3 py-1 rounded-xl border-2 border-slate-600 bg-slate-800 text-slate-300 font-bold text-xs cursor-pointer";
+            }
+            if (ttsEnabled && gameState.isPlaying) {
+                speakCurrentQuestion(false);
+            }
+        }
+
+        function renderCostumeSelectors() {
+            [1, 2].forEach(playerNum => {
+                const container = document.getElementById(`p${playerNum}-costume-list`);
+                if (!container) return;
+                container.innerHTML = '';
+                const selectedKey = playerNum === 1 ? p1CostumeKey : p2CostumeKey;
+                Object.values(COSTUMES).forEach(c => {
+                    const isSelected = c.id === selectedKey;
+                    const btn = document.createElement('button');
+                    btn.className = isSelected
+                        ? "px-1.5 py-1 rounded-lg bg-amber-500/90 text-slate-950 font-black text-[11px] border border-amber-200 cursor-pointer truncate"
+                        : "px-1.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 font-bold text-[11px] border border-slate-600 cursor-pointer truncate";
+                    btn.innerText = `${c.icon} ${c.name}`;
+                    btn.onclick = () => selectCostume(playerNum, c.id);
+                    container.appendChild(btn);
+                });
+            });
+        }
+
+        function selectCostume(playerNum, costumeKey) {
+            if (!COSTUMES[costumeKey]) return;
+            if (playerNum === 1) p1CostumeKey = costumeKey;
+            else p2CostumeKey = costumeKey;
+            renderCostumeSelectors();
+            rebuildRunners3D();
+        }
+
+        // ==========================================
+        // 2.6 攤位今日過關統計與排行榜（LocalStorage 持久化）
+        // ==========================================
+        const BOOTH_STATS_STORAGE_KEY = 'hk_xmas_eco_booth_stats_v1';
+
+        function getTodayDateString() {
+            const now = new Date();
+            return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        }
+
+        function loadBoothStats() {
+            const today = getTodayDateString();
+            const fallback = { date: today, totalGames: 0, totalWins: 0, records: [] };
+            try {
+                const raw = localStorage.getItem(BOOTH_STATS_STORAGE_KEY);
+                if (!raw) return fallback;
+                const parsed = JSON.parse(raw);
+                if (parsed.date !== today) return fallback;
+                return parsed;
+            } catch (e) {
+                return fallback;
+            }
+        }
+
+        function saveBoothStats(stats) {
+            try {
+                localStorage.setItem(BOOTH_STATS_STORAGE_KEY, JSON.stringify(stats));
+            } catch (e) {
+                // 忽略私密瀏覽限制
+            }
+        }
+
+        function recordBoothGameResult(isWin, winnerLabel, elapsedSec, modeLabel, diffLabel) {
+            const stats = loadBoothStats();
+            stats.totalGames += 1;
+            if (isWin && winnerLabel) {
+                stats.totalWins += 1;
+                stats.records.push({
+                    winner: winnerLabel,
+                    time: Number(elapsedSec.toFixed(1)),
+                    mode: modeLabel,
+                    diff: diffLabel,
+                    clock: new Date().toTimeString().slice(0, 5)
+                });
+                stats.records.sort((a, b) => a.time - b.time);
+                stats.records = stats.records.slice(0, 5);
+            }
+            saveBoothStats(stats);
+            renderBoothStatsUI();
+        }
+
+        function resetBoothStats() {
+            const fresh = { date: getTodayDateString(), totalGames: 0, totalWins: 0, records: [] };
+            saveBoothStats(fresh);
+            renderBoothStatsUI();
+        }
+
+        function renderBoothStatsUI() {
+            const stats = loadBoothStats();
+            const totalEl = document.getElementById('stat-total-games');
+            const winsEl = document.getElementById('stat-total-wins');
+            const bestEl = document.getElementById('stat-best-time');
+            const listEl = document.getElementById('leaderboard-list');
+
+            if (totalEl) totalEl.innerText = `${stats.totalGames} 局`;
+            if (winsEl) winsEl.innerText = `${stats.totalWins} 次`;
+            if (bestEl) {
+                bestEl.innerText = stats.records.length > 0 ? `${stats.records[0].time.toFixed(1)} 秒` : '-- 秒';
+            }
+            if (listEl) {
+                if (stats.records.length === 0) {
+                    listEl.innerHTML = `<div class="text-center text-slate-400 py-3 text-xs">今日暫未有過關紀錄，快啲成為第一位衝線冠軍！</div>`;
+                } else {
+                    const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+                    listEl.innerHTML = stats.records.map((rec, idx) => `
+                        <div class="flex items-center justify-between bg-slate-950/90 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="font-black">${medals[idx] || '🏅'}</span>
+                                <span class="font-bold text-white truncate">${rec.winner}</span>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">${rec.mode}・${rec.diff}</span>
+                            </div>
+                            <div class="font-black text-amber-300 shrink-0 ml-2">${rec.time.toFixed(1)}s</div>
+                        </div>
+                    `).join('');
+                }
+            }
+        }
+
+        function setLargeFont(enable) {
+            isLargeFont = Boolean(enable);
+            document.body.classList.toggle('large-text-mode', isLargeFont);
+
+            const topBtn = document.getElementById('font-toggle-btn');
+            if (topBtn) {
+                topBtn.innerText = isLargeFont ? '🔍 大字體開' : '🔍 標準字';
+                topBtn.className = isLargeFont
+                    ? "px-2 py-0.5 rounded-lg bg-amber-600 hover:bg-amber-500 border border-amber-200 text-[11px] font-black text-white cursor-pointer"
+                    : "px-2 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-slate-200 cursor-pointer";
+            }
+
+            const normalBtn = document.getElementById('font-size-normal');
+            const largeBtn = document.getElementById('font-size-large');
+            if (normalBtn && largeBtn) {
+                if (isLargeFont) {
+                    normalBtn.className = "game-btn px-3.5 py-1.5 rounded-xl border-2 border-slate-600 bg-slate-800 text-slate-300 font-bold text-xs sm:text-sm cursor-pointer";
+                    largeBtn.className = "game-btn px-3.5 py-1.5 rounded-xl border-2 border-amber-400 bg-amber-900/80 text-white font-black text-xs sm:text-sm cursor-pointer";
+                } else {
+                    normalBtn.className = "game-btn px-3.5 py-1.5 rounded-xl border-2 border-amber-400 bg-amber-900/70 text-white font-black text-xs sm:text-sm cursor-pointer";
+                    largeBtn.className = "game-btn px-3.5 py-1.5 rounded-xl border-2 border-slate-600 bg-slate-800 text-slate-200 font-bold text-xs sm:text-sm cursor-pointer";
+                }
+            }
+        }
+
+        function toggleLargeFont() {
+            setLargeFont(!isLargeFont);
+        }
+
+        // ==========================================
+        // 3. 遊戲核心狀態物件
+        // ==========================================
+        const QUESTION_TIME_LIMIT = 10;
+        let roundTimeoutId = null;
+        let questionTimerIntervalId = null;
+        let aiThinkTimeoutId = null;
+        let disasterTintTimeoutId = null;
+
+        let gameState = {
+            gameMode: '2p', // '2p' 雙人同屏對戰 | '1p' 單人挑戰 AI
+            difficulty: 'normal',
+            maxHp: 100,
+            p1Hp: 100,
+            p2Hp: 100,
+            p1Position: 0,
+            p2Position: 0,
+            globalTemp: 1.8,
+            gameStartTime: 0,
+            currentQuestion: null,
+            shuffledOptions: [],
+            shuffledAnswerIdx: 0,
+            usedQuestionIndices: [],
+            p1Locked: false,
+            p2Locked: false,
+            roundLocked: false,
+            recycleShield: false,
+            skillsUsed: { scan: false, heal: false, shield: false },
+            isPlaying: false
+        };
+
+        function stopAiThinkTimer() {
+            if (aiThinkTimeoutId !== null) {
+                clearTimeout(aiThinkTimeoutId);
+                aiThinkTimeoutId = null;
+            }
+        }
+
+        function scheduleAiTurn() {
+            stopAiThinkTimer();
+            if (gameState.gameMode !== '1p' || !gameState.isPlaying || gameState.roundLocked) return;
+
+            const p2Tag = document.getElementById('p2-status-tag');
+            if (p2Tag) {
+                p2Tag.innerText = "🤖 AI 思考中...";
+                p2Tag.className = "text-xs px-2 py-0.5 rounded bg-amber-500/30 text-amber-200 font-bold animate-pulse";
+            }
+
+            // 依難度決定 AI 反應速度與答對率
+            const aiProfile = {
+                easy: { minMs: 4200, maxMs: 6800, accuracy: 0.55 },
+                normal: { minMs: 2800, maxMs: 5000, accuracy: 0.72 },
+                hard: { minMs: 1800, maxMs: 3600, accuracy: 0.88 }
+            }[gameState.difficulty] || { minMs: 2800, maxMs: 5000, accuracy: 0.72 };
+
+            const delay = aiProfile.minMs + Math.random() * (aiProfile.maxMs - aiProfile.minMs);
+            aiThinkTimeoutId = setTimeout(() => {
+                if (!gameState.isPlaying || gameState.roundLocked || gameState.p2Locked) return;
+                const ansIdx = gameState.shuffledAnswerIdx;
+                const available = [0, 1, 2, 3].filter(i => {
+                    const btn = document.getElementById(`p2-opt-${i}`);
+                    return btn && !btn.disabled;
+                });
+                if (available.length === 0) return;
+
+                let chosenIdx = ansIdx;
+                if (Math.random() > aiProfile.accuracy || !available.includes(ansIdx)) {
+                    const wrongs = available.filter(i => i !== ansIdx);
+                    chosenIdx = wrongs.length > 0 ? wrongs[Math.floor(Math.random() * wrongs.length)] : ansIdx;
+                }
+                handlePlayerAnswer(2, chosenIdx);
+            }, delay);
+        }
+
+        function stopQuestionTimer() {
+            stopAiThinkTimer();
+            if (questionTimerIntervalId !== null) {
+                clearInterval(questionTimerIntervalId);
+                questionTimerIntervalId = null;
+            }
+        }
+
+        function updateQuestionTimerUI(remainingSec) {
+            const clamped = Math.max(0, remainingSec);
+            const badge = document.getElementById('question-timer-badge');
+            const bar = document.getElementById('question-timer-bar');
+            if (badge) {
+                badge.innerText = `⏱️ ${clamped.toFixed(1)}s`;
+                if (clamped <= 3.0) {
+                    badge.className = "text-xs font-black px-2.5 py-0.5 rounded-full bg-rose-600/85 text-white border border-rose-300 tabular-nums animate-pulse";
+                } else {
+                    badge.className = "text-xs font-black px-2.5 py-0.5 rounded-full bg-amber-500/25 text-amber-200 border border-amber-400/60 tabular-nums";
+                }
+            }
+            if (bar) {
+                bar.style.width = `${(clamped / QUESTION_TIME_LIMIT) * 100}%`;
+            }
+        }
+
+        function startQuestionTimer() {
+            stopQuestionTimer();
+            const startTime = performance.now();
+            let lastBeepSec = 4;
+            updateQuestionTimerUI(QUESTION_TIME_LIMIT);
+
+            questionTimerIntervalId = setInterval(() => {
+                if (!gameState.isPlaying || gameState.roundLocked) {
+                    stopQuestionTimer();
+                    return;
+                }
+                const elapsed = (performance.now() - startTime) / 1000;
+                const remaining = QUESTION_TIME_LIMIT - elapsed;
+                updateQuestionTimerUI(remaining);
+
+                const ceilSec = Math.ceil(remaining);
+                if (ceilSec <= 3 && ceilSec >= 1 && ceilSec < lastBeepSec) {
+                    lastBeepSec = ceilSec;
+                    playSfx('tick');
+                }
+
+                if (remaining <= 0) {
+                    stopQuestionTimer();
+                    handleQuestionTimeout();
+                }
+            }, 100);
+        }
+
+        function handleQuestionTimeout() {
+            if (!gameState.isPlaying || gameState.roundLocked) return;
+            gameState.roundLocked = true;
+            gameState.p1Locked = true;
+            gameState.p2Locked = true;
+            playSfx('wrong');
+
+            const banner = document.getElementById('status-banner');
+            const p1Tag = document.getElementById('p1-status-tag');
+            const p2Tag = document.getElementById('p2-status-tag');
+            if (p1Tag) {
+                p1Tag.innerText = "⌛ 超時";
+                p1Tag.className = "text-xs px-2 py-0.5 rounded bg-rose-600 text-white font-black";
+            }
+            if (p2Tag) {
+                p2Tag.innerText = "⌛ 超時";
+                p2Tag.className = "text-xs px-2 py-0.5 rounded bg-rose-600 text-white font-black";
+            }
+
+            const diff = DIFFICULTIES[gameState.difficulty];
+            if (gameState.recycleShield) {
+                gameState.recycleShield = false;
+                if (banner) {
+                    banner.innerText = "⌛ 10 秒時間到！但「聖誕環保護盾」抵擋了雙人超時災難傷害！";
+                    banner.className = "mt-1.5 text-center text-xs font-black py-1 px-3 rounded-xl bg-amber-950/90 text-amber-200 border border-amber-400";
+                }
+            } else {
+                const timeoutDmg = diff.partnerDamage;
+                gameState.p1Hp = Math.max(0, gameState.p1Hp - timeoutDmg);
+                gameState.p2Hp = Math.max(0, gameState.p2Hp - timeoutDmg);
+                gameState.globalTemp = Math.min(4.5, gameState.globalTemp + 0.2);
+                earthHeatLevel = Math.min(1.0, earthHeatLevel + 0.14);
+                disasterBurstTimer = 1.1;
+                triggerDisasterVisuals("rgba(244, 63, 94, 0.35)");
+                if (banner) {
+                    banner.innerText = `⌛ 10 秒時間到！氣候持續惡化，雙方各扣 ${timeoutDmg} HP，進入下一題！`;
+                    banner.className = "mt-1.5 text-center text-xs font-black py-1 px-3 rounded-xl bg-rose-950/90 text-rose-200 border border-rose-500";
+                }
+            }
+
+            updateHUD();
+
+            if (gameState.p1Hp <= 0 || gameState.p2Hp <= 0) {
+                clearRoundTimer();
+                const winnerNum = gameState.p1Hp <= 0 && gameState.p2Hp <= 0
+                    ? null
+                    : (gameState.p1Hp <= 0 ? 2 : 1);
+                roundTimeoutId = setTimeout(() => endGame(winnerNum !== null, winnerNum, 'ko'), 850);
+                return;
+            }
+
+            clearRoundTimer();
+            roundTimeoutId = setTimeout(() => loadNextQuestion(), 1100);
+        }
+
+        function clearRoundTimer() {
+            stopQuestionTimer();
+            if (roundTimeoutId !== null) {
+                clearTimeout(roundTimeoutId);
+                roundTimeoutId = null;
+            }
+        }
+
+        function disposeObject3D(obj) {
+            if (!obj) return;
+            obj.traverse((child) => {
+                if (child.geometry) {
+                    child.geometry.dispose();
+                }
+                if (child.material) {
+                    if (Array.isArray(child.material)) {
+                        child.material.forEach(m => m.dispose());
+                    } else {
+                        child.material.dispose();
+                    }
+                }
+            });
+        }
+
+        function resetVisualActors() {
+            p1SprintBoost = 1.0;
+            p2SprintBoost = 1.0;
+            p1StumbleTimer = 0;
+            p2StumbleTimer = 0;
+            disasterBurstTimer = 0;
+            earthHeatLevel = 0.4;
+            if (runnerP1) {
+                runnerP1.position.set(-0.95, 0, 1.4);
+                runnerP1.rotation.z = 0;
+            }
+            if (runnerP2) {
+                runnerP2.position.set(0.95, 0, 1.4);
+                runnerP2.rotation.z = 0;
+            }
+            if (earthGroup) {
+                earthGroup.position.set(0, 6.4, -42);
+            }
+            if (scene && typeof stationGates !== 'undefined') {
+                stationGates.forEach(g => {
+                    scene.remove(g);
+                    disposeObject3D(g);
+                });
+                stationGates = [];
+            }
+            const callout = document.getElementById('sprint-callout');
+            if (callout) callout.classList.add('hidden');
+            if (disasterTintTimeoutId !== null) {
+                clearTimeout(disasterTintTimeoutId);
+                disasterTintTimeoutId = null;
+            }
+            const overlay = document.getElementById('disaster-tint');
+            if (overlay) overlay.style.opacity = '0';
+        }
+
+        // ==========================================
+        // 4. Main Menu 主選單切換、難度選擇與雙人獨立競速問答邏輯
+        // ==========================================
+        function switchMainMenuTab(tabName) {
+            ['play', 'rules', 'stats', 'about'].forEach(t => {
+                const panel = document.getElementById(`menu-panel-${t}`);
+                const tabBtn = document.getElementById(`menu-tab-${t}`);
+                if (panel) panel.classList.toggle('hidden', t !== tabName);
+                if (tabBtn) {
+                    tabBtn.className = t === tabName
+                        ? "py-2 px-1.5 rounded-xl bg-gradient-to-r from-red-600 to-amber-600 text-white font-black text-xs sm:text-sm cursor-pointer shadow"
+                        : "py-2 px-1.5 rounded-xl bg-transparent hover:bg-slate-800 text-slate-300 font-bold text-xs sm:text-sm cursor-pointer";
+                }
+            });
+            if (tabName === 'stats') {
+                renderBoothStatsUI();
+            }
+        }
+
+        function selectGameMode(modeKey) {
+            gameState.gameMode = modeKey === '1p' ? '1p' : '2p';
+            const btn2p = document.getElementById('mode-2p');
+            const btn1p = document.getElementById('mode-1p');
+            if (btn2p && btn1p) {
+                if (gameState.gameMode === '2p') {
+                    btn2p.className = "game-btn px-3 py-1.5 rounded-xl border-2 border-amber-400 bg-red-900/80 text-white font-black text-xs sm:text-sm cursor-pointer";
+                    btn1p.className = "game-btn px-3 py-1.5 rounded-xl border-2 border-slate-600 bg-slate-800 text-slate-300 font-bold text-xs sm:text-sm cursor-pointer";
+                } else {
+                    btn1p.className = "game-btn px-3 py-1.5 rounded-xl border-2 border-sky-400 bg-sky-900/80 text-white font-black text-xs sm:text-sm cursor-pointer";
+                    btn2p.className = "game-btn px-3 py-1.5 rounded-xl border-2 border-slate-600 bg-slate-800 text-slate-300 font-bold text-xs sm:text-sm cursor-pointer";
+                }
+            }
+            const p2CostumeLabel = document.getElementById('p2-costume-label');
+            if (p2CostumeLabel) {
+                p2CostumeLabel.innerText = gameState.gameMode === '1p' ? '🤖 AI 對手造型' : '🔴 P2 角色造型';
+            }
+            const p2PanelTitle = document.getElementById('p2-panel-title');
+            if (p2PanelTitle) {
+                p2PanelTitle.innerHTML = gameState.gameMode === '1p'
+                    ? `🤖 AI 聖誕對手區 <span class="text-xs font-normal text-amber-300">(電腦自動搶答)</span>`
+                    : `🔴 玩家 2 作答區 <span class="text-xs font-normal text-amber-300">(鍵盤 Q / W / E / R)</span>`;
+            }
+        }
+
+        function openPrestartRules() {
+            const diff = DIFFICULTIES[gameState.difficulty];
+            const modeText = gameState.gameMode === '1p' ? '單人挑戰 AI' : '雙人同屏對戰';
+            const badge = document.getElementById('prestart-diff-badge');
+            if (badge && diff) {
+                badge.innerText = `模式：${modeText} ｜ 難度：${diff.label} (${diff.hp} HP)`;
+            }
+            const modal = document.getElementById('prestart-rules-modal');
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closePrestartRules() {
+            const modal = document.getElementById('prestart-rules-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function confirmStartFromRules() {
+            closePrestartRules();
+            startGame();
+        }
+
+        function returnToMainMenu() {
+            clearRoundTimer();
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            closePrestartRules();
+            gameState.isPlaying = false;
+            gameState.roundLocked = false;
+            gameState.recycleShield = false;
+
+            const diff = DIFFICULTIES[gameState.difficulty];
+            gameState.maxHp = diff.hp;
+            gameState.p1Hp = diff.hp;
+            gameState.p2Hp = diff.hp;
+            gameState.p1Position = 0;
+            gameState.p2Position = 0;
+            gameState.globalTemp = 1.8;
+
+            resetVisualActors();
+            updateHUD();
+
+            document.getElementById('play-screen').classList.add('hidden');
+            document.getElementById('end-screen').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+            switchMainMenuTab('play');
+        }
+
+        function selectDifficulty(diffKey) {
+            gameState.difficulty = diffKey;
+            ['easy', 'normal', 'hard'].forEach(key => {
+                const btn = document.getElementById(`diff-${key}`);
+                if (!btn) return;
+                if (key === diffKey) {
+                    btn.className = "game-btn px-3.5 py-1.5 rounded-xl border-2 border-emerald-400 bg-emerald-900/80 text-white font-black text-xs sm:text-sm cursor-pointer";
+                } else {
+                    btn.className = "game-btn px-3.5 py-1.5 rounded-xl border-2 border-slate-600 bg-slate-800 text-slate-300 font-bold text-xs sm:text-sm cursor-pointer";
+                }
+            });
+            if (!gameState.isPlaying) {
+                const diff = DIFFICULTIES[diffKey];
+                gameState.maxHp = diff.hp;
+                gameState.p1Hp = diff.hp;
+                gameState.p2Hp = diff.hp;
+                updateHUD();
+            }
+        }
+
+        function renderMap() {
+            const track = document.getElementById('map-track');
+            if (!track) return;
+            track.innerHTML = '';
+
+            MAP_STATIONS.forEach((station, idx) => {
+                const isP1Here = gameState.p1Position === idx;
+                const isP2Here = gameState.p2Position === idx;
+                const isPassed = idx < Math.max(gameState.p1Position, gameState.p2Position);
+
+                let borderClass = "border-slate-700/80 bg-slate-900/70 text-slate-400";
+                if (isP1Here && isP2Here) {
+                    borderClass = "border-amber-400 bg-gradient-to-r from-sky-900/90 to-red-900/90 text-white shadow-md scale-[1.03]";
+                } else if (isP1Here) {
+                    borderClass = "border-sky-400 bg-sky-950/90 text-sky-200 shadow-md scale-[1.03]";
+                } else if (isP2Here) {
+                    borderClass = "border-amber-400 bg-red-950/90 text-amber-200 shadow-md scale-[1.03]";
+                } else if (isPassed) {
+                    borderClass = "border-emerald-500/50 bg-emerald-950/50 text-emerald-300";
+                }
+
+                const badges = `${isP1Here ? '🔵' : ''}${isP2Here ? '🔴' : ''}`;
+                const cell = document.createElement('div');
+                cell.className = `rounded-lg border px-1 py-0.5 text-center transition-all duration-300 ${borderClass}`;
+                cell.title = `${station.name}（${station.desc}）`;
+                cell.innerHTML = `
+                    <div class="text-[10px] leading-tight font-black truncate">${badges || station.icon} ${station.name}</div>
+                `;
+                track.appendChild(cell);
+            });
+        }
+
+        function updateHUD() {
+            const totalStations = MAP_STATIONS.length;
+            const p1Pct = Math.max(0, (gameState.p1Hp / gameState.maxHp) * 100);
+            const p2Pct = Math.max(0, (gameState.p2Hp / gameState.maxHp) * 100);
+
+            document.getElementById('p1-hp-text').innerText = `${gameState.p1Hp} / ${gameState.maxHp}`;
+            document.getElementById('p2-hp-text').innerText = `${gameState.p2Hp} / ${gameState.maxHp}`;
+            document.getElementById('p1-hp-bar').style.width = `${p1Pct}%`;
+            document.getElementById('p2-hp-bar').style.width = `${p2Pct}%`;
+
+            const s1 = MAP_STATIONS[gameState.p1Position];
+            const s2 = MAP_STATIONS[gameState.p2Position];
+            document.getElementById('p1-station-badge').innerText = `📍 ${gameState.p1Position + 1}/${totalStations} ${s1.name}`;
+            document.getElementById('p2-station-badge').innerText = `📍 ${gameState.p2Position + 1}/${totalStations} ${s2.name}`;
+
+            document.getElementById('global-temp').innerText = gameState.globalTemp.toFixed(1);
+            document.getElementById('progress-badge').innerText = `🔵第${gameState.p1Position + 1}站 VS 🔴第${gameState.p2Position + 1}站`;
+
+            const stationLabel = document.getElementById('current-station-label');
+            if (stationLabel) {
+                if (gameState.p1Position > gameState.p2Position) {
+                    stationLabel.innerText = `🏁 P1 領先至【${s1.name}】（${s1.desc}）`;
+                } else if (gameState.p2Position > gameState.p1Position) {
+                    stationLabel.innerText = `🏁 P2 領先至【${s2.name}】（${s2.desc}）`;
+                } else {
+                    stationLabel.innerText = `🏁 並駕齊驅：【${s1.name}】（${s1.desc}）`;
+                }
+            }
+
+            renderMap();
+            syncDistrictVisuals();
+        }
+
+        function startGame() {
+            clearRoundTimer();
+            ensureAudioCtx();
+
+            const diff = DIFFICULTIES[gameState.difficulty];
+            gameState.maxHp = diff.hp;
+            gameState.p1Hp = diff.hp;
+            gameState.p2Hp = diff.hp;
+            gameState.p1Position = 0;
+            gameState.p2Position = 0;
+            gameState.globalTemp = 1.8;
+            gameState.gameStartTime = performance.now();
+            gameState.usedQuestionIndices = [];
+            gameState.p1Locked = false;
+            gameState.p2Locked = false;
+            gameState.roundLocked = false;
+            gameState.recycleShield = false;
+            gameState.skillsUsed = { scan: false, heal: false, shield: false };
+            gameState.isPlaying = true;
+
+            selectGameMode(gameState.gameMode);
+            resetVisualActors();
+
+            ['scan', 'heal', 'shield'].forEach(sk => {
+                const btn = document.getElementById(`skill-${sk}`);
+                if (btn) {
+                    btn.disabled = false;
+                    btn.classList.remove('opacity-40', 'cursor-not-allowed');
+                }
+            });
+
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('end-screen').classList.add('hidden');
+            document.getElementById('play-screen').classList.remove('hidden');
+
+            updateHUD();
+            loadNextQuestion();
+        }
+
+        // Fisher-Yates 洗牌選項，確保正確答案不再集中於同一個按鍵
+        function buildShuffledQuestion(question) {
+            const indexed = question.options.map((text, origIdx) => ({
+                text,
+                isCorrect: origIdx === question.answer
+            }));
+            for (let i = indexed.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [indexed[i], indexed[j]] = [indexed[j], indexed[i]];
+            }
+            gameState.shuffledOptions = indexed.map(item => item.text);
+            gameState.shuffledAnswerIdx = indexed.findIndex(item => item.isCorrect);
+        }
+
+        function loadNextQuestion() {
+            if (!gameState.isPlaying) return;
+
+            if (gameState.usedQuestionIndices.length >= QUESTIONS.length) {
+                gameState.usedQuestionIndices = [];
+            }
+            let idx;
+            do {
+                idx = Math.floor(Math.random() * QUESTIONS.length);
+            } while (gameState.usedQuestionIndices.includes(idx));
+
+            gameState.usedQuestionIndices.push(idx);
+            gameState.currentQuestion = QUESTIONS[idx];
+            buildShuffledQuestion(gameState.currentQuestion);
+
+            gameState.p1Locked = false;
+            gameState.p2Locked = false;
+            gameState.roundLocked = false;
+
+            document.getElementById('question-category').innerText = `🎄 ${gameState.currentQuestion.category}`;
+            document.getElementById('question-text').innerText = gameState.currentQuestion.q;
+
+            const banner = document.getElementById('status-banner');
+            banner.innerText = gameState.recycleShield
+                ? "🛡️ 雙人環保護盾啟動中！搶先答對即可帶領 3D 小人衝刺！"
+                : "⚡ 雙人同時搶答中！最快答啱可帶動 3D 小人向前衝刺！";
+            banner.className = "mt-1.5 text-center text-xs font-bold py-1 px-3 rounded-xl bg-slate-800/90 text-amber-300 border border-slate-700";
+
+            const p1Tag = document.getElementById('p1-status-tag');
+            const p2Tag = document.getElementById('p2-status-tag');
+            p1Tag.innerText = "搶答中...";
+            p1Tag.className = "text-xs px-2 py-0.5 rounded bg-sky-500/30 text-sky-100 font-bold";
+            p2Tag.innerText = "搶答中...";
+            p2Tag.className = "text-xs px-2 py-0.5 rounded bg-red-500/30 text-amber-100 font-bold";
+
+            renderOptionsForPlayer(1, ['1', '2', '3', '4']);
+            renderOptionsForPlayer(2, ['Q', 'W', 'E', 'R'], gameState.gameMode === '1p');
+            startQuestionTimer();
+            scheduleAiTurn();
+            speakCurrentQuestion(false);
+        }
+
+        function renderOptionsForPlayer(playerNum, keyLabels, isAiControlled = false) {
+            const container = document.getElementById(`p${playerNum}-options`);
+            container.innerHTML = '';
+            const baseColor = playerNum === 1
+                ? "bg-sky-900/75 hover:bg-sky-800 border-sky-500/50 text-white"
+                : "bg-red-900/75 hover:bg-red-800 border-amber-500/50 text-white";
+
+            gameState.shuffledOptions.forEach((optText, i) => {
+                const btn = document.createElement('button');
+                btn.id = `p${playerNum}-opt-${i}`;
+                btn.className = `game-btn p-2 sm:p-2.5 rounded-xl border text-left text-xs sm:text-sm font-bold flex items-center gap-2 ${isAiControlled ? 'cursor-default opacity-90' : 'cursor-pointer'} ${baseColor}`;
+                if (!isAiControlled) {
+                    btn.onclick = () => handlePlayerAnswer(playerNum, i);
+                }
+                btn.innerHTML = `
+                    <span class="px-1.5 py-0.5 rounded bg-black/45 text-amber-300 font-black text-xs shrink-0">${keyLabels[i]}</span>
+                    <span class="leading-tight">${optText}</span>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        function handlePlayerAnswer(playerNum, optionIdx) {
+            if (!gameState.isPlaying || gameState.roundLocked) return;
+            if (playerNum === 1 && gameState.p1Locked) return;
+            if (playerNum === 2 && gameState.p2Locked) return;
+
+            // 防止鍵盤誤觸已被禁用（已選過或被刪錯項剔除）的選項
+            const targetBtn = document.getElementById(`p${playerNum}-opt-${optionIdx}`);
+            if (targetBtn && targetBtn.disabled) return;
+
+            const isCorrect = optionIdx === gameState.shuffledAnswerIdx;
+            const banner = document.getElementById('status-banner');
+            const playerTag = document.getElementById(`p${playerNum}-status-tag`);
+            const c1 = COSTUMES[p1CostumeKey];
+            const c2 = COSTUMES[p2CostumeKey];
+            const playerName = playerNum === 1
+                ? `🔵 P1(${c1.name})`
+                : (gameState.gameMode === '1p' ? `🤖 AI(${c2.name})` : `🔴 P2(${c2.name})`);
+
+            if (isCorrect) {
+                gameState.roundLocked = true;
+                gameState.p1Locked = true;
+                gameState.p2Locked = true;
+                stopQuestionTimer();
+                playSfx('correct');
+
+                if (targetBtn) {
+                    targetBtn.classList.remove('bg-sky-900/75', 'bg-red-900/75');
+                    targetBtn.classList.add('bg-emerald-600', 'border-emerald-200', 'ring-2', 'ring-emerald-300');
+                }
+
+                if (playerNum === 1) {
+                    gameState.p1Position = Math.min(MAP_STATIONS.length - 1, gameState.p1Position + 1);
+                    p1SprintBoost = 2.6;
+                } else {
+                    gameState.p2Position = Math.min(MAP_STATIONS.length - 1, gameState.p2Position + 1);
+                    p2SprintBoost = 2.6;
+                }
+
+                gameState.globalTemp = Math.max(1.1, gameState.globalTemp - 0.1);
+                earthHeatLevel = Math.max(0.05, earthHeatLevel - 0.12);
+
+                const newStation = MAP_STATIONS[playerNum === 1 ? gameState.p1Position : gameState.p2Position];
+                playerTag.innerText = "✅ 搶答成功衝刺！";
+                playerTag.className = "text-xs px-2 py-0.5 rounded bg-emerald-500 text-white font-black";
+                banner.innerText = `⚡ ${playerName} 搶先答對！獨自加速衝向【${newStation.name}】！`;
+                banner.className = "mt-1.5 text-center text-xs font-black py-1 px-3 rounded-xl bg-emerald-900/90 text-emerald-200 border border-emerald-400";
+
+                const callout = document.getElementById('sprint-callout');
+                callout.innerText = `${playerName} 加速衝向 ${newStation.name}！`;
+                callout.classList.remove('hidden');
+
+                updateHUD();
+
+                clearRoundTimer();
+                if (gameState.p1Position >= MAP_STATIONS.length - 1 || gameState.p2Position >= MAP_STATIONS.length - 1) {
+                    roundTimeoutId = setTimeout(() => {
+                        callout.classList.add('hidden');
+                        endGame(true, playerNum, 'race');
+                    }, 900);
+                    return;
+                }
+
+                roundTimeoutId = setTimeout(() => {
+                    callout.classList.add('hidden');
+                    loadNextQuestion();
+                }, 950);
+
+            } else {
+                playSfx('wrong');
+                if (playerNum === 1) {
+                    gameState.p1Locked = true;
+                    p1StumbleTimer = 1.1;
+                } else {
+                    gameState.p2Locked = true;
+                    p2StumbleTimer = 1.1;
+                }
+
+                if (targetBtn) {
+                    targetBtn.disabled = true;
+                    targetBtn.classList.add('opacity-35', 'line-through');
+                }
+
+                if (gameState.recycleShield) {
+                    gameState.recycleShield = false;
+                    playerTag.innerText = "🛡️ 護盾抵擋！";
+                    playerTag.className = "text-xs px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-black";
+                    banner.innerText = `🛡️ ${playerName} 答錯，但「聖誕環保護盾」成功抵擋了災難傷害！`;
+                    banner.className = "mt-1.5 text-center text-xs font-black py-1 px-3 rounded-xl bg-amber-950/90 text-amber-200 border border-amber-400";
+                } else {
+                    const disaster = DISASTERS[Math.floor(Math.random() * DISASTERS.length)];
+                    const diff = DIFFICULTIES[gameState.difficulty];
+
+                    if (playerNum === 1) {
+                        gameState.p1Hp = Math.max(0, gameState.p1Hp - diff.damage);
+                        // 波及傷害最多只把對手扣到 1 HP，只有對手自己答錯才會歸零淘汰
+                        gameState.p2Hp = gameState.p2Hp > 0 ? Math.max(1, gameState.p2Hp - diff.partnerDamage) : 0;
+                    } else {
+                        gameState.p2Hp = Math.max(0, gameState.p2Hp - diff.damage);
+                        gameState.p1Hp = gameState.p1Hp > 0 ? Math.max(1, gameState.p1Hp - diff.partnerDamage) : 0;
+                    }
+
+                    gameState.globalTemp = Math.min(4.5, gameState.globalTemp + disaster.tempAdd);
+                    earthHeatLevel = Math.min(1.0, earthHeatLevel + 0.18);
+                    disasterBurstTimer = 1.4;
+
+                    triggerDisasterVisuals(disaster.color);
+                    playerTag.innerText = "❌ 受災暈眩";
+                    playerTag.className = "text-xs px-2 py-0.5 rounded bg-rose-600 text-white font-black";
+                    banner.innerText = `${disaster.icon} ${playerName} 答錯觸發【${disaster.name}】！扣 ${diff.damage} HP（對手受波及 -${diff.partnerDamage} HP）`;
+                    banner.className = "mt-1.5 text-center text-xs font-black py-1 px-3 rounded-xl bg-rose-950/90 text-rose-200 border border-rose-500";
+                }
+
+                updateHUD();
+
+                if (gameState.p1Hp <= 0 || gameState.p2Hp <= 0) {
+                    clearRoundTimer();
+                    gameState.roundLocked = true;
+                    const winnerNum = gameState.p1Hp <= 0 && gameState.p2Hp <= 0
+                        ? null
+                        : (gameState.p1Hp <= 0 ? 2 : 1);
+                    roundTimeoutId = setTimeout(() => endGame(winnerNum !== null, winnerNum, 'ko'), 800);
+                    return;
+                }
+
+                if (gameState.p1Locked && gameState.p2Locked) {
+                    gameState.roundLocked = true;
+                    stopQuestionTimer();
+                    banner.innerText += " ｜ 兩位都答錯了，進入下一題！";
+                    clearRoundTimer();
+                    roundTimeoutId = setTimeout(() => loadNextQuestion(), 1100);
+                }
+            }
+        }
+
+        function triggerDisasterVisuals(tintColor) {
+            const container = document.getElementById('game-container');
+            const overlay = document.getElementById('disaster-tint');
+            if (container) {
+                container.classList.remove('disaster-shake');
+                void container.offsetWidth;
+                container.classList.add('disaster-shake');
+            }
+            if (overlay) {
+                if (disasterTintTimeoutId !== null) {
+                    clearTimeout(disasterTintTimeoutId);
+                }
+                overlay.style.backgroundColor = tintColor;
+                overlay.style.opacity = '1';
+                disasterTintTimeoutId = setTimeout(() => {
+                    overlay.style.opacity = '0';
+                    disasterTintTimeoutId = null;
+                }, 500);
+            }
+        }
+
+        function shuffleArray(arr) {
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        function useTeamSkill(skillType) {
+            if (!gameState.isPlaying || gameState.roundLocked || gameState.skillsUsed[skillType]) return;
+
+            const banner = document.getElementById('status-banner');
+            if (skillType === 'heal' && gameState.p1Hp >= gameState.maxHp && gameState.p2Hp >= gameState.maxHp) {
+                if (banner) {
+                    banner.innerText = "💉 雙方目前均為滿血狀態，無需消耗補血技能！";
+                    banner.className = "mt-1.5 text-center text-xs font-black py-1 px-3 rounded-xl bg-slate-800/90 text-cyan-300 border border-cyan-500/50";
+                }
+                return;
+            }
+
+            gameState.skillsUsed[skillType] = true;
+            playSfx('skill');
+
+            const btn = document.getElementById(`skill-${skillType}`);
+            if (btn) {
+                btn.disabled = true;
+                btn.classList.add('opacity-40', 'cursor-not-allowed');
+            }
+            if (skillType === 'scan') {
+                const ans = gameState.shuffledAnswerIdx;
+                const isActive = (p, i) => {
+                    const optBtn = document.getElementById(`p${p}-opt-${i}`);
+                    return optBtn && !optBtn.disabled;
+                };
+                const allWrong = [0, 1, 2, 3].filter(i => i !== ans);
+                // 優先挑出雙方面板都還未失效的錯項，其次挑出任一方仍可選的錯項
+                const bothActive = shuffleArray(allWrong.filter(i => isActive(1, i) && isActive(2, i)));
+                const oneActive = shuffleArray(allWrong.filter(i => (isActive(1, i) || isActive(2, i)) && !bothActive.includes(i)));
+                const toRemove = [...bothActive, ...oneActive].slice(0, 2);
+
+                toRemove.forEach(idx => {
+                    [1, 2].forEach(p => {
+                        const optBtn = document.getElementById(`p${p}-opt-${idx}`);
+                        if (optBtn) {
+                            optBtn.disabled = true;
+                            optBtn.classList.add('opacity-25', 'line-through');
+                        }
+                    });
+                });
+                banner.innerText = "🛰️ 已啟動減廢掃描，為雙人隨機剔除 2 個錯誤選項！";
+                banner.className = "mt-1.5 text-center text-xs font-black py-1 px-3 rounded-xl bg-emerald-950/90 text-emerald-200 border border-emerald-400";
+            } else if (skillType === 'heal') {
+                gameState.p1Hp = Math.min(gameState.maxHp, gameState.p1Hp + 20);
+                gameState.p2Hp = Math.min(gameState.maxHp, gameState.p2Hp + 20);
+                updateHUD();
+                banner.innerText = "💉 雙人環保補給！P1 與 P2 同時恢復 +20 HP！";
+                banner.className = "mt-1.5 text-center text-xs font-black py-1 px-3 rounded-xl bg-cyan-950/90 text-cyan-200 border border-cyan-400";
+            } else if (skillType === 'shield') {
+                gameState.recycleShield = true;
+                banner.innerText = "🛡️ 已開啟聖誕回收護盾！可免疫下一次災難傷害！";
+                banner.className = "mt-1.5 text-center text-xs font-black py-1 px-3 rounded-xl bg-amber-950/90 text-amber-200 border border-amber-400";
+            }
+        }
+
+        function endGame(isWin, winnerNum, reason = 'race') {
+            clearRoundTimer();
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            gameState.isPlaying = false;
+            gameState.recycleShield = false;
+            p1StumbleTimer = 0;
+            p2StumbleTimer = 0;
+
+            const elapsedSec = Math.max(1.0, (performance.now() - gameState.gameStartTime) / 1000);
+            const c1 = COSTUMES[p1CostumeKey];
+            const c2 = COSTUMES[p2CostumeKey];
+            const modeLabel = gameState.gameMode === '1p' ? '單人AI' : '雙人賽';
+            const diffLabel = DIFFICULTIES[gameState.difficulty].label;
+
+            document.getElementById('play-screen').classList.add('hidden');
+            document.getElementById('end-screen').classList.remove('hidden');
+
+            const endIcon = document.getElementById('end-icon');
+            const endTitle = document.getElementById('end-title');
+            const endDesc = document.getElementById('end-desc');
+            const endBoothTip = document.getElementById('end-booth-tip');
+
+            if (isWin) {
+                playSfx('win');
+                const winnerLabel = winnerNum === 1
+                    ? `${c1.icon} 玩家 1（${c1.name}）`
+                    : (gameState.gameMode === '1p' ? `🤖 AI（${c2.name}）` : `${c2.icon} 玩家 2（${c2.name}）`);
+                const loserLabel = winnerNum === 1
+                    ? (gameState.gameMode === '1p' ? `🤖 AI（${c2.name}）` : `${c2.icon} 玩家 2`)
+                    : `${c1.icon} 玩家 1`;
+
+                // 單人模式下只有玩家 P1 獲勝才計入過關排行榜；雙人模式下任一方獲勝皆計入
+                const countAsBoothClear = gameState.gameMode === '2p' || winnerNum === 1;
+                recordBoothGameResult(countAsBoothClear, winnerLabel, elapsedSec, modeLabel, diffLabel);
+
+                endIcon.innerText = reason === 'ko' ? "🏆⚡🎄" : "🎄🏆🌍";
+                if (endBoothTip) {
+                    endBoothTip.classList.remove('hidden');
+                    endBoothTip.innerText = `🎉 你玩完勝利啦（耗時 ${elapsedSec.toFixed(1)} 秒）。你可以試吓其他攤位！`;
+                }
+                if (reason === 'ko') {
+                    endTitle.innerText = `${winnerLabel} 生存勝出！`;
+                    endTitle.className = "text-2xl sm:text-3xl font-black mb-2 text-amber-300";
+                    endDesc.innerText = `${loserLabel} 體力歸零倒在極端氣候災難中，${winnerLabel} 耗時 ${elapsedSec.toFixed(1)} 秒奪得勝利！你玩完勝利啦。你可以試吓其他攤位！`;
+                } else {
+                    endTitle.innerText = `${winnerLabel} 率先衝線獲勝！`;
+                    endTitle.className = "text-2xl sm:text-3xl font-black mb-2 text-amber-300";
+                    endDesc.innerText = `${winnerLabel} 耗時 ${elapsedSec.toFixed(1)} 秒率先穿越全港 ${MAP_STATIONS.length} 個地區抵達【中環・綠地球】！你玩完勝利啦。你可以試吓其他攤位！`;
+                }
+            } else {
+                recordBoothGameResult(false, null, elapsedSec, modeLabel, diffLabel);
+                playSfx('lose');
+                endIcon.innerText = "🌋⛈️💀";
+                if (endBoothTip) {
+                    endBoothTip.classList.add('hidden');
+                }
+                endTitle.innerText = "雙雙倒下・挑戰失敗！";
+                endTitle.className = "text-2xl sm:text-3xl font-black mb-2 text-rose-400";
+                endDesc.innerText = "兩位玩家同時在極端氣候災難中體力耗盡，請再接再厲！";
+            }
+
+            document.getElementById('end-p1-hp').innerText = `${gameState.p1Hp} HP`;
+            document.getElementById('end-p2-hp').innerText = `${gameState.p2Hp} HP`;
+            document.getElementById('end-temp').innerText = `+${gameState.globalTemp.toFixed(1)}°C`;
+        }
+        // 建立有關節 Pivot、頭頂標識、背包與多種聖誕換裝造型的 3D 跑酷小人
+        function create3DRunner(costume, badgeColor) {
+            const group = new THREE.Group();
+
+            // 頭部容器（面向 -Z 跑道前方，後腦對著玩家，側面可見五官與表情）
+            const headGroup = new THREE.Group();
+            headGroup.position.y = 1.56;
+            group.add(headGroup);
+
+            const headColor = costume.hatType === 'snowman' ? 0xf8fafc : (costume.hatType === 'reindeer' ? 0xd97706 : 0xfde68a);
+            const head = new THREE.Mesh(
+                new THREE.SphereGeometry(0.27, 18, 18),
+                new THREE.MeshStandardMaterial({ color: headColor, roughness: 0.45 })
+            );
+            headGroup.add(head);
+
+            // 眼睛（面向前方 -Z）
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+            [-0.09, 0.09].forEach(ex => {
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), eyeMat);
+                eye.position.set(ex, 0.03, -0.24);
+                headGroup.add(eye);
+            });
+
+            // 聖誕圍巾
+            const scarfMat = new THREE.MeshStandardMaterial({ color: costume.scarf, roughness: 0.5 });
+            const scarf = new THREE.Mesh(
+                new THREE.TorusGeometry(0.22, 0.065, 8, 16),
+                scarfMat
+            );
+            scarf.rotation.x = Math.PI / 2;
+            scarf.position.y = 1.32;
+            group.add(scarf);
+
+            const scarfTail = new THREE.Mesh(
+                new THREE.BoxGeometry(0.11, 0.34, 0.05),
+                scarfMat
+            );
+            scarfTail.position.set(0.1, 1.18, 0.18);
+            scarfTail.rotation.x = 0.25;
+            group.add(scarfTail);
+
+            // 依聖誕換裝款式打造不同頭飾（聖誕老人帽 / 馴鹿鹿角 / 精靈尖帽 / 雪人高禮帽）
+            if (costume.hatType === 'reindeer') {
+                const antlerMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 });
+                [-0.14, 0.14].forEach(ax => {
+                    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.42, 8), antlerMat);
+                    stem.position.set(ax, 0.36, 0);
+                    stem.rotation.z = ax < 0 ? 0.25 : -0.25;
+                    const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.2, 8), antlerMat);
+                    branch.position.set(ax * 1.35, 0.42, 0);
+                    branch.rotation.z = ax < 0 ? 0.85 : -0.85;
+                    headGroup.add(stem, branch);
+                });
+                const redNose = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 10), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+                redNose.position.set(0, -0.02, -0.27);
+                headGroup.add(redNose);
+            } else if (costume.hatType === 'snowman') {
+                const topHatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.05, 16), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+                topHatBrim.position.y = 0.22;
+                const topHatBody = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.34, 16), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+                topHatBody.position.y = 0.39;
+                const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.07, 16), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+                ribbon.position.y = 0.28;
+                const carrotNose = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.2, 10), new THREE.MeshStandardMaterial({ color: 0xf97316 }));
+                carrotNose.rotation.x = -Math.PI / 2;
+                carrotNose.position.set(0, -0.02, -0.32);
+                headGroup.add(topHatBrim, topHatBody, ribbon, carrotNose);
+            } else {
+                const hatBrim = new THREE.Mesh(
+                    new THREE.TorusGeometry(0.24, 0.06, 8, 16),
+                    new THREE.MeshStandardMaterial({ color: costume.hatType === 'elf' ? 0xfacc15 : 0xffffff, roughness: 0.8 })
+                );
+                hatBrim.rotation.x = Math.PI / 2;
+                hatBrim.position.y = 0.19;
+                headGroup.add(hatBrim);
+
+                const hatCone = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.23, costume.hatType === 'elf' ? 0.56 : 0.46, 16),
+                    new THREE.MeshStandardMaterial({ color: costume.hat, roughness: 0.45 })
+                );
+                hatCone.position.set(0, 0.43, 0.04);
+                hatCone.rotation.x = costume.hatType === 'elf' ? -0.15 : 0.2;
+                headGroup.add(hatCone);
+
+                const hatPom = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.08, 10, 10),
+                    new THREE.MeshStandardMaterial({ color: costume.hatType === 'elf' ? 0xfef08a : 0xffffff })
+                );
+                hatPom.position.set(0, 0.66, costume.hatType === 'elf' ? -0.04 : 0.09);
+                headGroup.add(hatPom);
+            }
+
+            // 頭頂浮動 P1/P2 標示菱形，方便背面辨認
+            const marker = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.14),
+                new THREE.MeshBasicMaterial({ color: badgeColor })
+            );
+            marker.position.y = 2.48;
+            group.add(marker);
+
+            // 身體與小背包
+            const torso = new THREE.Mesh(
+                new THREE.BoxGeometry(0.48, 0.62, 0.28),
+                new THREE.MeshStandardMaterial({ color: costume.shirt, roughness: 0.5 })
+            );
+            torso.position.y = 1.02;
+            group.add(torso);
+
+            const backpack = new THREE.Mesh(
+                new THREE.BoxGeometry(0.32, 0.36, 0.14),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 })
+            );
+            backpack.position.set(0, 1.02, 0.2);
+            group.add(backpack);
+
+            // 肩關節 Pivot：讓手臂繞肩膀正確擺動而不穿模
+            const armGeo = new THREE.BoxGeometry(0.15, 0.48, 0.15);
+            const armMat = new THREE.MeshStandardMaterial({ color: costume.shirt, roughness: 0.5 });
+            const handMat = new THREE.MeshStandardMaterial({ color: headColor });
+
+            function createArmPivot(xPos) {
+                const pivot = new THREE.Group();
+                pivot.position.set(xPos, 1.24, 0);
+                const armMesh = new THREE.Mesh(armGeo, armMat);
+                armMesh.position.y = -0.22;
+                pivot.add(armMesh);
+                const hand = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), handMat);
+                hand.position.y = -0.48;
+                pivot.add(hand);
+                return pivot;
+            }
+
+            const leftArmPivot = createArmPivot(-0.34);
+            const rightArmPivot = createArmPivot(0.34);
+            group.add(leftArmPivot, rightArmPivot);
+
+            // 髖關節 Pivot：讓腿繞髖部擺動，並加上白色鞋子防止腳陷地
+            const legGeo = new THREE.BoxGeometry(0.17, 0.52, 0.17);
+            const legMat = new THREE.MeshStandardMaterial({ color: costume.pants, roughness: 0.6 });
+            const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+
+            function createLegPivot(xPos) {
+                const pivot = new THREE.Group();
+                pivot.position.set(xPos, 0.72, 0);
+                const legMesh = new THREE.Mesh(legGeo, legMat);
+                legMesh.position.y = -0.26;
+                pivot.add(legMesh);
+                const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.12, 0.27), shoeMat);
+                shoe.position.set(0, -0.56, -0.04);
+                pivot.add(shoe);
+                return pivot;
+            }
+
+            const leftLegPivot = createLegPivot(-0.14);
+            const rightLegPivot = createLegPivot(0.14);
+            group.add(leftLegPivot, rightLegPivot);
+
+            // 角色專屬環保護盾氣泡
+            const personalShield = new THREE.Mesh(
+                new THREE.SphereGeometry(1.15, 18, 18),
+                new THREE.MeshBasicMaterial({
+                    color: 0xfbbf24,
+                    transparent: true,
+                    opacity: 0.25,
+                    wireframe: true
+                })
+            );
+            personalShield.position.y = 1.15;
+            personalShield.visible = false;
+            group.add(personalShield);
+
+            group.userData = {
+                leftArm: leftArmPivot,
+                rightArm: rightArmPivot,
+                leftLeg: leftLegPivot,
+                rightLeg: rightLegPivot,
+                marker,
+                personalShield,
+                scarfTail
+            };
+            return group;
+        }
+
+        function rebuildRunners3D() {
+            if (!scene) return;
+            const oldP1Pos = runnerP1 ? runnerP1.position.clone() : new THREE.Vector3(-0.95, 0, 1.4);
+            const oldP2Pos = runnerP2 ? runnerP2.position.clone() : new THREE.Vector3(0.95, 0, 1.4);
+
+            if (runnerP1) {
+                scene.remove(runnerP1);
+                disposeObject3D(runnerP1);
+            }
+            if (runnerP2) {
+                scene.remove(runnerP2);
+                disposeObject3D(runnerP2);
+            }
+
+            runnerP1 = create3DRunner(COSTUMES[p1CostumeKey] || COSTUMES.santa, 0x38bdf8);
+            runnerP1.position.copy(oldP1Pos);
+            scene.add(runnerP1);
+
+            runnerP2 = create3DRunner(COSTUMES[p2CostumeKey] || COSTUMES.reindeer, 0xfbbf24);
+            runnerP2.position.copy(oldP2Pos);
+            scene.add(runnerP2);
+        }
+
+        function updateDistrictCard(stationIdx) {
+            const station = MAP_STATIONS[stationIdx] || MAP_STATIONS[0];
+            const thumb = document.getElementById('district-thumb');
+            const title = document.getElementById('district-card-title');
+            const desc = document.getElementById('district-card-desc');
+            if (thumb) {
+                thumb.style.display = '';
+                thumb.src = station.photo;
+            }
+            if (title) title.innerText = `📍 第${stationIdx + 1}站：${station.name}`;
+            if (desc) desc.innerText = station.desc;
+        }
+
+        function syncDistrictVisuals(force = false) {
+            const leadIdx = Math.max(gameState.p1Position, gameState.p2Position);
+            if (!force && leadIdx === currentVisualStationIdx) return;
+
+            const isAdvancing = currentVisualStationIdx !== -1 && leadIdx > currentVisualStationIdx;
+            currentVisualStationIdx = leadIdx;
+
+            const station = MAP_STATIONS[leadIdx];
+            switchBackgroundPhoto(station.photo);
+            updateDistrictCard(leadIdx);
+
+            if (scene) {
+                applyStation3DTheme(station, isAdvancing);
+            }
+        }
+
+        function spawnStationGate(accentColor) {
+            if (!scene) return;
+            const gate = new THREE.Group();
+            const pillarMat = new THREE.MeshBasicMaterial({ color: accentColor });
+
+            const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.4, 0.28), pillarMat);
+            leftPillar.position.set(-3.4, 2.2, 0);
+            gate.add(leftPillar);
+
+            const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.4, 0.28), pillarMat);
+            rightPillar.position.set(3.4, 2.2, 0);
+            gate.add(rightPillar);
+
+            const topBeam = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.35, 0.35), pillarMat);
+            topBeam.position.set(0, 4.35, 0);
+            gate.add(topBeam);
+
+            gate.position.z = -24;
+            scene.add(gate);
+            stationGates.push(gate);
+        }
+
+        function createDistrictProp(propType, accentColor, idx) {
+            const prop = new THREE.Group();
+
+            if (propType === 'lightrail' || propType === 'wetland') {
+                // 新界輕鐵黃藍高架龍門架
+                const mastMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.3 });
+                const leftMast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.6, 8), mastMat);
+                leftMast.position.set(-3.9, 2.3, 0);
+                const rightMast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.6, 8), mastMat);
+                rightMast.position.set(3.9, 2.3, 0);
+                const wireBeam = new THREE.Mesh(new THREE.BoxGeometry(8.0, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: accentColor }));
+                wireBeam.position.set(0, 4.4, 0);
+                prop.add(leftMast, rightMast, wireBeam);
+            } else if (propType === 'skybridge' || propType === 'mall-arch' || propType === 'atrium') {
+                // 元朗 / 沙田 / 荃灣：跨街行人天橋／商場光廊
+                const bridgeBody = new THREE.Mesh(
+                    new THREE.BoxGeometry(8.6, 0.65, 1.3),
+                    new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.25 })
+                );
+                bridgeBody.position.set(0, 4.6, 0);
+                const glassBand = new THREE.Mesh(
+                    new THREE.BoxGeometry(8.64, 0.25, 1.34),
+                    new THREE.MeshBasicMaterial({ color: accentColor })
+                );
+                glassBand.position.set(0, 4.62, 0);
+                prop.add(bridgeBody, glassBand);
+            } else if (propType === 'neon' || propType === 'neon-dense') {
+                // 深水埗 / 長沙灣 / 旺角：香港經典懸空霓虹招牌燈箱
+                const neonPalette = [0xec4899, 0x06b6d4, 0xfacc15, 0xf43f5e, 0xa855f7];
+                const side = idx % 2 === 0 ? -1 : 1;
+                const signColor = neonPalette[idx % neonPalette.length];
+                const signBoard = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.6, 0.85, 0.18),
+                    new THREE.MeshBasicMaterial({ color: signColor })
+                );
+                signBoard.position.set(side * 2.5, 3.6 + (idx % 2) * 0.75, 0);
+                const frame = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.75, 0.98, 0.12),
+                    new THREE.MeshStandardMaterial({ color: 0x0f172a })
+                );
+                frame.position.copy(signBoard.position);
+                prop.add(frame, signBoard);
+            } else if (propType === 'harbour') {
+                // 尖沙咀：左右維港水面反光帶 + 海濱燈柱
+                [-7.5, 7.5].forEach(xPos => {
+                    const waterStrip = new THREE.Mesh(
+                        new THREE.PlaneGeometry(7.0, 12),
+                        new THREE.MeshBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.48 })
+                    );
+                    waterStrip.rotation.x = -Math.PI / 2;
+                    waterStrip.position.set(xPos, 0.03, 0);
+                    prop.add(waterStrip);
+                });
+                [-3.7, 3.7].forEach(xPos => {
+                    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+                    lamp.position.set(xPos, 3.1, 0);
+                    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 3.0, 6), new THREE.MeshStandardMaterial({ color: 0x64748b }));
+                    pole.position.set(xPos, 1.5, 0);
+                    prop.add(pole, lamp);
+                });
+            } else if (propType === 'tram') {
+                // 銅鑼灣：雙軌電車路軌與電纜架
+                [-1.3, -0.7, 0.7, 1.3].forEach(rx => {
+                    const rail = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 12), new THREE.MeshBasicMaterial({ color: 0x94a3b8 }));
+                    rail.rotation.x = -Math.PI / 2;
+                    rail.position.set(rx, 0.03, 0);
+                    prop.add(rail);
+                });
+                const cable = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.07, 0.07), new THREE.MeshBasicMaterial({ color: 0x10b981 }));
+                cable.position.set(0, 4.5, 0);
+                prop.add(cable);
+            } else if (propType === 'finale') {
+                // 中環終點：金色節慶星光拱柱
+                [-3.6, 3.6].forEach(xPos => {
+                    const obelisk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 5.2, 8), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+                    obelisk.position.set(xPos, 2.6, 0);
+                    prop.add(obelisk);
+                });
+            } else {
+                // 大埔林蔭燈柱
+                [-3.8, 3.8].forEach(xPos => {
+                    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.2, 8), new THREE.MeshStandardMaterial({ color: 0x475569 }));
+                    pole.position.set(xPos, 1.6, 0);
+                    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+                    orb.position.set(xPos, 3.25, 0);
+                    prop.add(pole, orb);
+                });
+            }
+
+            prop.position.z = -idx * 18 - 8;
+            return prop;
+        }
+
+        function applyStation3DTheme(station, isAdvancing) {
+            if (scene.fog) {
+                scene.fog.color.setHex(station.fogColor);
+                scene.fog.density = station.fogDensity;
+            }
+            if (roadMesh) {
+                roadMesh.material.color.setHex(station.roadColor);
+            }
+            roadEdgeMeshes.forEach(m => m.material.color.setHex(station.edgeColor));
+            roadStripes.forEach((s, idx) => {
+                s.material.color.setHex(idx % 2 === 0 ? station.stripeA : station.stripeB);
+            });
+
+            // 直接更換兩旁 3D 大樓模型（每個地區都有截然不同的建築結構與輪廓）
+            cityBuildings.forEach(b => {
+                scene.remove(b);
+                disposeObject3D(b);
+            });
+            cityBuildings = [];
+            for (let i = 0; i < 20; i++) {
+                const building = createDistrictBuilding(station.buildingType || 'tuenmun', i);
+                const side = i % 2 === 0 ? -1 : 1;
+                building.position.set(side * (8.5 + (i % 3) * 1.4), 0, -i * 8);
+                if (side === 1) building.rotation.y = Math.PI;
+                scene.add(building);
+                cityBuildings.push(building);
+            }
+
+            // 郊區／新界站點顯示更多樹木，市區降低樹密度突出街景建築
+            const treeDense = ['lightrail', 'wetland', 'trees', 'atrium'].includes(station.propType);
+            christmasTrees.forEach((t, idx) => {
+                t.visible = treeDense || idx % 2 === 0;
+            });
+
+            // 重建該區專屬 3D 地標道具並釋放舊物件記憶體
+            districtProps.forEach(p => {
+                scene.remove(p);
+                disposeObject3D(p);
+            });
+            districtProps = [];
+            for (let i = 0; i < 8; i++) {
+                const prop = createDistrictProp(station.propType, station.edgeColor, i);
+                scene.add(prop);
+                districtProps.push(prop);
+            }
+
+            if (isAdvancing) {
+                spawnStationGate(station.edgeColor);
+            }
+        }
+
+        function createDistrictBuilding(buildingType, seed) {
+            const g = new THREE.Group();
+            const hVar = (seed % 3) * 1.4;
+
+            if (buildingType === 'tuenmun') {
+                // 屯門：雙翼對稱新市鎮住宅大廈 + 屋頂水箱
+                const bodyMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+                const h = 9 + hVar;
+                const core = new THREE.Mesh(new THREE.BoxGeometry(1.8, h, 1.8), bodyMat);
+                core.position.y = h / 2;
+                const wingL = new THREE.Mesh(new THREE.BoxGeometry(1.4, h - 0.6, 1.2), bodyMat);
+                wingL.position.set(-1.3, (h - 0.6) / 2, 0.5);
+                const wingR = new THREE.Mesh(new THREE.BoxGeometry(1.4, h - 0.6, 1.2), bodyMat);
+                wingR.position.set(1.3, (h - 0.6) / 2, -0.5);
+                const tank = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.9, 1.0), new THREE.MeshStandardMaterial({ color: 0x64748b }));
+                tank.position.y = h + 0.45;
+                g.add(core, wingL, wingR, tank);
+                for (let f = 1; f < Math.floor(h / 1.4); f++) {
+                    const win = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.25, 1.9), new THREE.MeshBasicMaterial({ color: 0xbae6fd }));
+                    win.position.y = f * 1.4;
+                    g.add(win);
+                }
+            } else if (buildingType === 'yuenlong') {
+                // 元朗：寬闊商場基座 + 上方雙子住宅塔樓
+                const podium = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.8, 3.6), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5 }));
+                podium.position.y = 1.4;
+                const trim = new THREE.Mesh(new THREE.BoxGeometry(4.48, 0.22, 3.68), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+                trim.position.y = 2.6;
+                g.add(podium, trim);
+                [-1.1, 1.1].forEach((tx, idx) => {
+                    const th = 7 + idx * 1.8 + hVar * 0.6;
+                    const tower = new THREE.Mesh(new THREE.BoxGeometry(1.5, th, 1.6), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.3 }));
+                    tower.position.set(tx, 2.8 + th / 2, 0);
+                    g.add(tower);
+                });
+            } else if (buildingType === 'tinshuiwai') {
+                // 天水圍：斜頂生態屋苑 + 綠化露台
+                const w = 3.2;
+                const h = 4.2 + (seed % 2) * 1.2;
+                const base = new THREE.Mesh(new THREE.BoxGeometry(w, h, 3.0), new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.65 }));
+                base.position.y = h / 2;
+                const roof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.8, 4), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.7 }));
+                roof.rotation.y = Math.PI / 4;
+                roof.position.y = h + 0.9;
+                const garden = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.3, 3.4), new THREE.MeshStandardMaterial({ color: 0x22c55e }));
+                garden.position.y = 2.0;
+                g.add(base, roof, garden);
+            } else if (buildingType === 'shatin') {
+                // 沙田：階梯退台大商場 + 頂部發光玻璃穹頂
+                const mat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, metalness: 0.7, roughness: 0.2 });
+                for (let tier = 0; tier < 3; tier++) {
+                    const size = 4.2 - tier * 0.9;
+                    const box = new THREE.Mesh(new THREE.BoxGeometry(size, 2.4, size), mat);
+                    box.position.y = tier * 2.4 + 1.2;
+                    g.add(box);
+                }
+                const dome = new THREE.Mesh(new THREE.SphereGeometry(1.3, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+                dome.position.y = 7.2;
+                g.add(dome);
+            } else if (buildingType === 'taipo') {
+                // 大埔：傳統兩層村屋／墟市斜頂瓦屋 + 騎樓柱
+                const wallMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85 });
+                const roofMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.75 });
+                const house = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.6, 2.8), wallMat);
+                house.position.y = 1.8;
+                const roof = new THREE.Mesh(new THREE.ConeGeometry(2.5, 1.6, 4), roofMat);
+                roof.rotation.y = Math.PI / 4;
+                roof.position.y = 4.4;
+                const warmWin = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.7, 2.86), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+                warmWin.position.y = 2.2;
+                g.add(house, roof, warmWin);
+            } else if (buildingType === 'tsuenwan') {
+                // 荃灣：圓柱形地標雙子塔（如心廣場意象）
+                const cylMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.2 });
+                const h = 11 + hVar;
+                const cyl = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.65, h, 16), cylMat);
+                cyl.position.y = h / 2;
+                const ring = new THREE.Mesh(new THREE.TorusGeometry(1.62, 0.12, 8, 20), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+                ring.rotation.x = Math.PI / 2;
+                ring.position.y = h * 0.7;
+                const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 1.5, 1.4, 16), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+                crown.position.y = h + 0.7;
+                g.add(cyl, ring, crown);
+            } else if (buildingType === 'shamshuipo') {
+                // 深水埗：密集舊式窄唐樓 + 外伸招牌箱 + 天台鐵皮屋
+                const h = 7.5 + (seed % 3) * 1.1;
+                const tenement = new THREE.Mesh(new THREE.BoxGeometry(2.5, h, 2.8), new THREE.MeshStandardMaterial({ color: 0x44403c, roughness: 0.9 }));
+                tenement.position.y = h / 2;
+                const rooftopHut = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, 1.4), new THREE.MeshStandardMaterial({ color: 0x78716c }));
+                rooftopHut.position.set(0.2, h + 0.55, 0);
+                const sign = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.7, 0.2), new THREE.MeshBasicMaterial({ color: seed % 2 === 0 ? 0xec4899 : 0x06b6d4 }));
+                sign.position.set(1.8, 3.6, 0.4);
+                g.add(tenement, rooftopHut, sign);
+            } else if (buildingType === 'cheungshawan') {
+                // 長沙灣：方正活化廠廈 + 綠化天台 + 太陽能板
+                const h = 8.2 + hVar;
+                const loft = new THREE.Mesh(new THREE.BoxGeometry(3.8, h, 3.2), new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.6 }));
+                loft.position.y = h / 2;
+                const greenRoof = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.35, 2.8), new THREE.MeshStandardMaterial({ color: 0x10b981 }));
+                greenRoof.position.y = h + 0.18;
+                const solar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 1.4), new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.9, roughness: 0.1 }));
+                solar.rotation.z = 0.28;
+                solar.position.set(0, h + 0.7, 0);
+                g.add(loft, greenRoof, solar);
+            } else if (buildingType === 'mongkok') {
+                // 旺角：朗豪坊斜頂切面玻璃塔 + 多層霓虹燈箱
+                const h = 13 + hVar;
+                const tower = new THREE.Mesh(new THREE.BoxGeometry(3.0, h, 3.0), new THREE.MeshStandardMaterial({ color: 0x1e1b4b, metalness: 0.85, roughness: 0.15 }));
+                tower.position.y = h / 2;
+                const slantedTop = new THREE.Mesh(new THREE.ConeGeometry(2.1, 3.2, 4), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+                slantedTop.rotation.y = Math.PI / 4;
+                slantedTop.position.y = h + 1.6;
+                g.add(tower, slantedTop);
+                [3.2, 5.8, 8.4].forEach((ly, idx) => {
+                    const neonBar = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 3.2), new THREE.MeshBasicMaterial({ color: idx % 2 === 0 ? 0x38bdf8 : 0xfacc15 }));
+                    neonBar.position.y = ly;
+                    g.add(neonBar);
+                });
+            } else if (buildingType === 'tsimshatsui') {
+                // 尖沙咀：紅磚鐘樓尖塔 + 弧形海濱文化館交替
+                if (seed % 2 === 0) {
+                    const base = new THREE.Mesh(new THREE.BoxGeometry(2.2, 9.5, 2.2), new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.75 }));
+                    base.position.y = 4.75;
+                    const clockFace = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.3, 12), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+                    clockFace.rotation.z = Math.PI / 2;
+                    clockFace.position.y = 8.0;
+                    const spire = new THREE.Mesh(new THREE.ConeGeometry(1.3, 3.2, 4), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+                    spire.rotation.y = Math.PI / 4;
+                    spire.position.y = 11.1;
+                    g.add(base, clockFace, spire);
+                } else {
+                    const hall = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, 5.2, 12, 1, false, 0, Math.PI), new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.6, roughness: 0.25 }));
+                    hall.rotation.z = Math.PI / 2;
+                    hall.position.y = 2.6;
+                    g.add(hall);
+                }
+            } else if (buildingType === 'causewaybay') {
+                // 銅鑼灣：巨型百貨商廈 + 正面大型發光 LED 幕牆
+                const h = 11 + hVar;
+                const mall = new THREE.Mesh(new THREE.BoxGeometry(3.8, h, 3.4), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.75, roughness: 0.25 }));
+                mall.position.y = h / 2;
+                const ledScreen = new THREE.Mesh(new THREE.BoxGeometry(0.15, 4.6, 2.6), new THREE.MeshBasicMaterial({ color: seed % 2 === 0 ? 0x10b981 : 0xfacc15 }));
+                ledScreen.position.set(1.92, 4.8, 0);
+                const roofSign = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 0.4), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+                roofSign.position.y = h + 0.6;
+                g.add(mall, ledScreen, roofSign);
+            } else {
+                // 中環：幾何斜切超高摩天大廈（中銀／IFC 雙天線意象）
+                const h = 14 + hVar * 1.4;
+                const mat = new THREE.MeshStandardMaterial({ color: 0x0c4a6e, metalness: 0.9, roughness: 0.1 });
+                const lower = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.2, h * 0.65, 4), mat);
+                lower.rotation.y = Math.PI / 4;
+                lower.position.y = h * 0.325;
+                const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.7, h * 0.35, 3), mat);
+                upper.position.y = h * 0.825;
+                const antL = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 3.2, 6), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+                antL.position.set(-0.35, h + 1.6, 0);
+                const antR = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 3.8, 6), new THREE.MeshBasicMaterial({ color: 0x10b981 }));
+                antR.position.set(0.35, h + 1.9, 0);
+                g.add(lower, upper, antL, antR);
+            }
+            return g;
+        }
+
+        function createChristmasTree() {
+            const tree = new THREE.Group();
+            const trunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.18, 0.22, 0.8, 8),
+                new THREE.MeshStandardMaterial({ color: 0x78350f })
+            );
+            trunk.position.y = 0.4;
+            tree.add(trunk);
+
+            const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.6 });
+            const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.1, 1.5, 10), leafMat);
+            c1.position.y = 1.4;
+            tree.add(c1);
+
+            const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.3, 10), leafMat);
+            c2.position.y = 2.2;
+            tree.add(c2);
+
+            const star = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.22),
+                new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+            );
+            star.position.y = 2.95;
+            tree.add(star);
+
+            const ornamentColors = [0xef4444, 0xfacc15, 0x38bdf8, 0xf472b6];
+            for (let i = 0; i < 6; i++) {
+                const angle = (i / 6) * Math.PI * 2;
+                const ball = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.1, 8, 8),
+                    new THREE.MeshBasicMaterial({ color: ornamentColors[i % ornamentColors.length] })
+                );
+                ball.position.set(Math.cos(angle) * 0.72, 1.25 + (i % 2) * 0.65, Math.sin(angle) * 0.72);
+                tree.add(ball);
+            }
+            return tree;
+        }
+
+        function createEarthModel() {
+            const group = new THREE.Group();
+
+            earthMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(5.2, 32, 32),
+                new THREE.MeshStandardMaterial({
+                    color: 0x0284c7,
+                    emissive: 0x0369a1,
+                    emissiveIntensity: 0.25,
+                    roughness: 0.55
+                })
+            );
+            group.add(earthMesh);
+
+            // 加入陸地色塊，呈現更立體的地球外觀
+            earthContinentGroup = new THREE.Group();
+            const landMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.65 });
+            const landCoords = [
+                [0.4, 0.3, 1.8],
+                [-0.8, 0.1, 1.5],
+                [1.8, -0.4, 1.7],
+                [2.6, 0.5, 1.3],
+                [-2.0, -0.3, 1.6],
+                [0.1, -0.8, 1.2]
+            ];
+            landCoords.forEach(([lon, lat, size]) => {
+                const patch = new THREE.Mesh(new THREE.SphereGeometry(size, 14, 14), landMat);
+                const r = 4.35;
+                patch.position.set(
+                    r * Math.cos(lat) * Math.sin(lon),
+                    r * Math.sin(lat),
+                    r * Math.cos(lat) * Math.cos(lon)
+                );
+                earthContinentGroup.add(patch);
+            });
+            group.add(earthContinentGroup);
+
+            // 大氣光暈層
+            earthGlow = new THREE.Mesh(
+                new THREE.SphereGeometry(5.75, 28, 28),
+                new THREE.MeshBasicMaterial({
+                    color: 0x38bdf8,
+                    transparent: true,
+                    opacity: 0.16,
+                    side: THREE.BackSide
+                })
+            );
+            group.add(earthGlow);
+
+            group.position.set(0, 6.4, -42);
+            return group;
+        }
+
+        function init3DWorld() {
+            const container = document.getElementById('three-canvas-container');
+            animClock = new THREE.Clock();
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x061024, 0.014);
+
+            camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 200);
+            camera.position.set(0, 3.6, 6.4);
+            camera.lookAt(0, 1.35, -10);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.innerHTML = '';
+            container.appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xe0f2fe, 0.9);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
+            dirLight.position.set(6, 16, 8);
+            scene.add(dirLight);
+
+            roadMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(6.8, 160),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75, metalness: 0.2 })
+            );
+            roadMesh.rotation.x = -Math.PI / 2;
+            roadMesh.position.z = -65;
+            scene.add(roadMesh);
+
+            roadEdgeMeshes = [];
+            [-3.3, 3.3].forEach(edgeX => {
+                const borderGlow = new THREE.Mesh(
+                    new THREE.PlaneGeometry(0.22, 160),
+                    new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+                );
+                borderGlow.rotation.x = -Math.PI / 2;
+                borderGlow.position.set(edgeX, 0.02, -65);
+                scene.add(borderGlow);
+                roadEdgeMeshes.push(borderGlow);
+            });
+
+            for (let i = 0; i < 28; i++) {
+                const stripe = new THREE.Mesh(
+                    new THREE.PlaneGeometry(0.18, 2.2),
+                    new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xef4444 : 0x10b981 })
+                );
+                stripe.rotation.x = -Math.PI / 2;
+                stripe.position.set(0, 0.02, -i * 5);
+                scene.add(stripe);
+                roadStripes.push(stripe);
+            }
+
+            // 兩旁建築由 syncDistrictVisuals(true) -> applyStation3DTheme 依各區建築模型生成
+            cityBuildings = [];
+
+            christmasTrees = [];
+            for (let i = 0; i < 16; i++) {
+                const tree = createChristmasTree();
+                const side = i % 2 === 0 ? -1 : 1;
+                tree.position.set(side * 4.4, 0, -i * 10 - 3);
+                scene.add(tree);
+                christmasTrees.push(tree);
+            }
+
+            rebuildRunners3D();
+
+            earthGroup = createEarthModel();
+            scene.add(earthGroup);
+
+            const snowCount = 260;
+            const snowGeo = new THREE.BufferGeometry();
+            const snowPos = new Float32Array(snowCount * 3);
+            for (let i = 0; i < snowCount * 3; i += 3) {
+                snowPos[i] = (Math.random() - 0.5) * 32;
+                snowPos[i + 1] = Math.random() * 18;
+                snowPos[i + 2] = (Math.random() - 0.5) * 60 - 15;
+            }
+            snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+            snowParticles = new THREE.Points(
+                snowGeo,
+                new THREE.PointsMaterial({ color: 0xffffff, size: 0.18, transparent: true, opacity: 0.85 })
+            );
+            scene.add(snowParticles);
+
+            const pCount = 120;
+            const pGeo = new THREE.BufferGeometry();
+            const pPos = new Float32Array(pCount * 3);
+            for (let i = 0; i < pCount * 3; i += 3) {
+                pPos[i] = (Math.random() - 0.5) * 10;
+                pPos[i + 1] = Math.random() * 6;
+                pPos[i + 2] = (Math.random() - 0.5) * 20 - 5;
+            }
+            pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+            disasterParticles = new THREE.Points(
+                pGeo,
+                new THREE.PointsMaterial({ color: 0xef4444, size: 0.28, transparent: true, opacity: 0 })
+            );
+            scene.add(disasterParticles);
+
+            // 支援滑鼠與觸控左右微調視角
+            container.addEventListener('mousedown', (e) => { isDragging = true; prevMouseX = e.clientX; });
+            window.addEventListener('mouseup', () => { isDragging = false; });
+            window.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                cameraOffsetX = Math.max(-2.5, Math.min(2.5, cameraOffsetX + (e.clientX - prevMouseX) * 0.01));
+                prevMouseX = e.clientX;
+            });
+            container.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    isDragging = true;
+                    prevMouseX = e.touches[0].clientX;
+                }
+            }, { passive: true });
+            window.addEventListener('touchend', () => { isDragging = false; });
+            window.addEventListener('touchmove', (e) => {
+                if (!isDragging || e.touches.length !== 1) return;
+                cameraOffsetX = Math.max(-2.5, Math.min(2.5, cameraOffsetX + (e.touches[0].clientX - prevMouseX) * 0.01));
+                prevMouseX = e.touches[0].clientX;
+            }, { passive: true });
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        function animate3D() {
+            requestAnimationFrame(animate3D);
+
+            // 以 60fps 為基準的 Delta 縮放，確保 60Hz / 120Hz / 144Hz 螢幕速度一致
+            const dt = animClock ? Math.min(0.05, animClock.getDelta()) : 0.0167;
+            const dtScale = dt * 60;
+
+            p1SprintBoost += (1.0 - p1SprintBoost) * Math.min(1, 0.045 * dtScale);
+            p2SprintBoost += (1.0 - p2SprintBoost) * Math.min(1, 0.045 * dtScale);
+
+            const baseSpeed = 0.16 * Math.max(p1SprintBoost, p2SprintBoost) * dtScale;
+            p1RunCycle += 0.18 * p1SprintBoost * dtScale;
+            p2RunCycle += 0.18 * p2SprintBoost * dtScale;
+
+            roadStripes.forEach(s => {
+                s.position.z += baseSpeed;
+                if (s.position.z > 8) s.position.z -= 140;
+            });
+
+            cityBuildings.forEach(b => {
+                b.position.z += baseSpeed;
+                if (b.position.z > 12) b.position.z -= 160;
+            });
+
+            christmasTrees.forEach(t => {
+                t.position.z += baseSpeed;
+                if (t.position.z > 10) t.position.z -= 160;
+            });
+
+            districtProps.forEach(p => {
+                p.position.z += baseSpeed;
+                if (p.position.z > 12) p.position.z -= 144;
+            });
+
+            for (let i = stationGates.length - 1; i >= 0; i--) {
+                const g = stationGates[i];
+                g.position.z += baseSpeed * 1.35;
+                if (g.position.z > 8) {
+                    scene.remove(g);
+                    disposeObject3D(g);
+                    stationGates.splice(i, 1);
+                }
+            }
+
+            if (snowParticles) {
+                const positions = snowParticles.geometry.attributes.position.array;
+                const snowDrop = 0.045 * dtScale;
+                for (let i = 1; i < positions.length; i += 3) {
+                    positions[i] -= snowDrop;
+                    if (positions[i] < 0) positions[i] = 18;
+                }
+                snowParticles.geometry.attributes.position.needsUpdate = true;
+            }
+
+            // 修正前後距離範圍，確保落後者始終停在鏡頭可見視野內（不超過 z=2.8）
+            const diffStations = gameState.p1Position - gameState.p2Position;
+            const lerpZ = Math.min(1, 0.08 * dtScale);
+            if (runnerP1 && runnerP2) {
+                const rawZ1 = 1.4 - diffStations * 1.1 - (p1SprintBoost - 1.0) * 1.2;
+                const rawZ2 = 1.4 + diffStations * 1.1 - (p2SprintBoost - 1.0) * 1.2;
+                const targetZ1 = Math.max(-5.5, Math.min(2.8, rawZ1));
+                const targetZ2 = Math.max(-5.5, Math.min(2.8, rawZ2));
+                runnerP1.position.z += (targetZ1 - runnerP1.position.z) * lerpZ;
+                runnerP2.position.z += (targetZ2 - runnerP2.position.z) * lerpZ;
+            }
+
+            [runnerP1, runnerP2].forEach((runner, idx) => {
+                if (!runner) return;
+                const phase = idx === 0 ? p1RunCycle : p2RunCycle + Math.PI * 0.5;
+                const stumble = idx === 0 ? p1StumbleTimer : p2StumbleTimer;
+
+                runner.userData.marker.rotation.y += 0.04 * dtScale;
+                runner.userData.personalShield.visible = gameState.recycleShield;
+                runner.userData.personalShield.rotation.y += 0.03 * dtScale;
+
+                if (stumble > 0) {
+                    runner.rotation.z = Math.sin(phase * 3) * 0.28;
+                    if (idx === 0) p1StumbleTimer = Math.max(0, p1StumbleTimer - 0.02 * dtScale);
+                    else p2StumbleTimer = Math.max(0, p2StumbleTimer - 0.02 * dtScale);
+                } else {
+                    runner.rotation.z = 0;
+                    runner.position.y = Math.abs(Math.sin(phase)) * 0.14;
+                    runner.userData.leftLeg.rotation.x = Math.sin(phase) * 0.72;
+                    runner.userData.rightLeg.rotation.x = -Math.sin(phase) * 0.72;
+                    runner.userData.leftArm.rotation.x = -Math.sin(phase) * 0.65;
+                    runner.userData.rightArm.rotation.x = Math.sin(phase) * 0.65;
+                    runner.userData.scarfTail.rotation.x = 0.35 + Math.sin(phase * 2) * 0.12;
+                }
+            });
+
+            if (earthGroup && earthMesh && earthGlow) {
+                earthGroup.rotation.y += 0.006 * dtScale;
+                const leadPos = Math.max(gameState.p1Position, gameState.p2Position);
+                const targetZ = -42 + (leadPos / (MAP_STATIONS.length - 1)) * 24;
+                earthGroup.position.z += (targetZ - earthGroup.position.z) * Math.min(1, 0.05 * dtScale);
+
+                // 海洋隨升溫從湛藍偏紫紅，陸地從翠綠偏枯黃
+                const oceanR = Math.min(0.85, 0.04 + earthHeatLevel * 0.75);
+                const oceanG = Math.max(0.18, 0.58 - earthHeatLevel * 0.42);
+                const oceanB = Math.max(0.2, 0.85 - earthHeatLevel * 0.65);
+                earthMesh.material.color.setRGB(oceanR, oceanG, oceanB);
+
+                if (earthContinentGroup) {
+                    earthContinentGroup.children.forEach(c => {
+                        c.material.color.setRGB(
+                            Math.min(0.85, 0.08 + earthHeatLevel * 0.7),
+                            Math.max(0.25, 0.78 - earthHeatLevel * 0.48),
+                            Math.max(0.12, 0.45 - earthHeatLevel * 0.35)
+                        );
+                    });
+                }
+            }
+
+            if (disasterParticles) {
+                if (disasterBurstTimer > 0) {
+                    disasterBurstTimer = Math.max(0, disasterBurstTimer - 0.02 * dtScale);
+                    disasterParticles.material.opacity = Math.min(0.9, disasterBurstTimer);
+                    disasterParticles.rotation.y += 0.05 * dtScale;
+                } else {
+                    disasterParticles.material.opacity = 0;
+                }
+            }
+
+            camera.position.x += (cameraOffsetX - camera.position.x) * Math.min(1, 0.08 * dtScale);
+            renderer.render(scene, camera);
+        }
+
+        // 改用 e.code 優先辨識實體按鍵（中文輸入法狀態也能搶答），並支援 e.key 備援與防長按連發
+        document.addEventListener('keydown', (e) => {
+            if (e.repeat) return;
+            if (!gameState.isPlaying || gameState.roundLocked) return;
+            const playScreen = document.getElementById('play-screen');
+            if (playScreen.classList.contains('hidden')) return;
+
+            const code = e.code;
+            const key = e.key ? e.key.toLowerCase() : '';
+
+            if (!gameState.p1Locked) {
+                if (code === 'Digit1' || code === 'Numpad1' || key === '1') handlePlayerAnswer(1, 0);
+                else if (code === 'Digit2' || code === 'Numpad2' || key === '2') handlePlayerAnswer(1, 1);
+                else if (code === 'Digit3' || code === 'Numpad3' || key === '3') handlePlayerAnswer(1, 2);
+                else if (code === 'Digit4' || code === 'Numpad4' || key === '4') handlePlayerAnswer(1, 3);
+            }
+            if (!gameState.p2Locked && gameState.gameMode === '2p') {
+                if (code === 'KeyQ' || key === 'q') handlePlayerAnswer(2, 0);
+                else if (code === 'KeyW' || key === 'w') handlePlayerAnswer(2, 1);
+                else if (code === 'KeyE' || key === 'e') handlePlayerAnswer(2, 2);
+                else if (code === 'KeyR' || key === 'r') handlePlayerAnswer(2, 3);
+            }
+        });
+
+        function main() {
+            renderCostumeSelectors();
+            renderBoothStatsUI();
+            init3DWorld();
+            syncDistrictVisuals(true);
+            animate3D();
+            renderMap();
+
+            const snowOverlay = document.getElementById('snow-overlay');
+            if (snowOverlay) {
+                for (let i = 0; i < 12; i++) {
+                    const flake = document.createElement('div');
+                    flake.className = 'xmas-snowflake';
+                    flake.innerText = i % 2 === 0 ? '❄️' : '✨';
+                    flake.style.left = `${Math.random() * 100}%`;
+                    flake.style.fontSize = `${10 + Math.random() * 8}px`;
+                    flake.style.animationDuration = `${7 + Math.random() * 8}s`;
+                    flake.style.animationDelay = `${Math.random() * 5}s`;
+                    snowOverlay.appendChild(flake);
+                }
+            }
+        }
+
+        window.onload = main;
+    </script>
+<script>
+// 3D 特效加強包
+(() => {
+    const BASE_FOV = 58, BASE_Y = 3.6;
+    let stars, speedLines, lights = [], auras = [], trails = [], fireworks = [];
+    let lastTotal = 0, last = performance.now(), time = 0;
+
+    const glow = (color, opacity = 1) => ({
+        color, transparent: true, opacity,
+        blending: THREE.AdditiveBlending, depthWrite: false
+    });
+
+    function points(count, place, material) {
+        const pos = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) pos.set(place(i), i * 3);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const p = new THREE.Points(geo, new THREE.PointsMaterial(material));
+        p.frustumCulled = false;
+        scene.add(p);
+        return p;
+    }
+
+    function build() {
+        // 星空
+        stars = points(500,
+            () => [(Math.random() - 0.5) * 160, 4 + Math.random() * 50, -60 - Math.random() * 60],
+            { ...glow(0xffffff, 0.8), size: 0.35, fog: false });
+
+        // 跑道上方聖誕燈拱
+        const bulbGeo = new THREE.SphereGeometry(0.09, 8, 8);
+        const colors = [0xff3b3b, 0xffd23f, 0x2ee59d, 0x38bdf8];
+        const mats = colors.map(c => new THREE.MeshBasicMaterial(glow(c)));
+        for (let a = 0; a < 8; a++) {
+            const arch = new THREE.Group();
+            for (let i = 0; i <= 24; i++) {
+                const t = (i / 24) * Math.PI;
+                const bulb = new THREE.Mesh(bulbGeo, mats[(i + a) % 4]);
+                bulb.position.set(Math.cos(t) * 3.8, Math.sin(t) * 4.8, 0);
+                arch.add(bulb);
+            }
+            arch.position.z = -a * 11 - 6;
+            scene.add(arch);
+            lights.push(arch);
+        }
+
+        // 衝刺速度線
+        speedLines = new THREE.Group();
+        const lineGeo = new THREE.BoxGeometry(0.025, 0.025, 2.4);
+        const lineMat = new THREE.MeshBasicMaterial(glow(0xbae6fd, 0));
+        for (let i = 0; i < 40; i++) {
+            const line = new THREE.Mesh(lineGeo, lineMat);
+            const side = i % 2 ? 1 : -1;
+            line.position.set(side * (2 + Math.random() * 3), 0.3 + Math.random() * 4, -Math.random() * 30);
+            speedLines.add(line);
+        }
+        speedLines.userData.material = lineMat;
+        scene.add(speedLines);
+
+        // 腳底光環 + 尾焰
+        [0x38bdf8, 0xfbbf24].forEach(color => {
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(0.42, 0.58, 32),
+                new THREE.MeshBasicMaterial({ ...glow(color, 0.75), side: THREE.DoubleSide }));
+            ring.rotation.x = -Math.PI / 2;
+            scene.add(ring);
+            auras.push(ring);
+            trails.push(points(60,
+                () => [0, -10, 0],
+                { ...glow(color, 0.85), size: 0.16 }));
+        });
+    }
+
+    function burst(x, y, z) {
+        const colors = [0xff3b3b, 0xffd23f, 0x2ee59d, 0x38bdf8, 0xf472b6];
+        const p = points(90, () => [x, y, z],
+            { ...glow(colors[Math.floor(Math.random() * colors.length)]), size: 0.3, fog: false });
+        p.userData.vel = Array.from({ length: 90 }, () =>
+            new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(2 + Math.random() * 4));
+        p.userData.life = 1.4;
+        fireworks.push(p);
+    }
+
+    function celebrate(n) {
+        for (let i = 0; i < n; i++) {
+            setTimeout(() => burst((Math.random() - 0.5) * 12, 4 + Math.random() * 4, -10 - Math.random() * 8), i * 220);
+        }
+    }
+
+    function update(dt) {
+        time += dt;
+        const boost = Math.max(p1SprintBoost, p2SprintBoost);
+        const rush = Math.min(1, Math.max(0, (boost - 1) / 1.6));
+        const speed = 9.6 * boost * dt;
+
+        stars.material.opacity = 0.65 + Math.sin(time * 2) * 0.2;
+
+        lights.forEach((arch, i) => {
+            arch.position.z += speed;
+            if (arch.position.z > 6) arch.position.z -= 88;
+            const s = 1 + Math.sin(time * 4 + i) * 0.02;
+            arch.scale.set(s, s, 1);
+        });
+
+        speedLines.userData.material.opacity = rush * 0.7;
+        speedLines.children.forEach(l => {
+            l.position.z += speed * 3;
+            if (l.position.z > 6) l.position.z -= 36;
+        });
+
+        [runnerP1, runnerP2].forEach((runner, i) => {
+            if (!runner) return;
+            const { x, z } = runner.position;
+            auras[i].position.set(x, 0.05, z);
+            auras[i].scale.setScalar(1 + Math.sin(time * 6) * 0.08);
+
+            const attr = trails[i].geometry.attributes.position;
+            const a = attr.array;
+            for (let k = 0; k < a.length; k += 3) {
+                a[k + 2] += speed * 0.6;
+                if (a[k + 2] > z + 2.5 || a[k + 1] < 0) {
+                    a[k] = x + (Math.random() - 0.5) * 0.45;
+                    a[k + 1] = 0.1 + Math.random() * 0.9;
+                    a[k + 2] = z + 0.25 + Math.random() * 2;
+                }
+            }
+            attr.needsUpdate = true;
+        });
+
+        // 鏡頭：衝刺拉闊視角，受災震動
+        const hit = Math.max(p1StumbleTimer, p2StumbleTimer);
+        camera.fov += (BASE_FOV + rush * 14 - camera.fov) * Math.min(1, dt * 6);
+        camera.updateProjectionMatrix();
+        camera.position.y = BASE_Y + Math.sin(time * 9) * 0.025 + (Math.random() - 0.5) * hit * 0.18;
+        camera.rotation.z = Math.sin(time * 38) * hit * 0.025;
+
+        // 有人前進就放煙花
+        const total = gameState.p1Position + gameState.p2Position;
+        if (total > lastTotal) celebrate(3);
+        lastTotal = total;
+
+        for (let i = fireworks.length - 1; i >= 0; i--) {
+            const f = fireworks[i];
+            const attr = f.geometry.attributes.position;
+            f.userData.vel.forEach((v, k) => {
+                v.y -= 3 * dt;
+                v.multiplyScalar(1 - dt);
+                attr.array[k * 3] += v.x * dt;
+                attr.array[k * 3 + 1] += v.y * dt;
+                attr.array[k * 3 + 2] += v.z * dt;
+            });
+            attr.needsUpdate = true;
+            f.userData.life -= dt;
+            f.material.opacity = Math.max(0, Math.min(1, f.userData.life));
+            if (f.userData.life <= 0) {
+                scene.remove(f);
+                f.geometry.dispose();
+                f.material.dispose();
+                fireworks.splice(i, 1);
+            }
+        }
+    }
+
+    const originalInit = init3DWorld;
+    init3DWorld = function () {
+        originalInit();
+        build();
+    };
+
+    const originalAnimate = animate3D;
+    animate3D = function () {
+        const now = performance.now();
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (stars) update(dt);
+        originalAnimate();
+    };
+
+    const originalEnd = endGame;
+    endGame = function (isWin, ...rest) {
+        originalEnd(isWin, ...rest);
+        if (isWin) celebrate(12);
+    };
+})();
+</script>
+<script>
+// 寫實畫面加強包
+(() => {
+    function canvasTex(w, h, draw, rx = 1, ry = 1) {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        draw(c.getContext('2d'), w, h);
+        const t = new THREE.CanvasTexture(c);
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(rx, ry);
+        t.anisotropy = 8;
+        return t;
+    }
+    const speckle = (base, n, tones) => (g, w, h) => {
+        g.fillStyle = base; g.fillRect(0, 0, w, h);
+        for (let i = 0; i < n; i++) {
+            g.fillStyle = tones[i % tones.length];
+            g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+        }
+    };
+    // 大廈窗戶：部分亮燈、部分熄燈
+    const windows = canvasTex(128, 256, (g, w, h) => {
+        g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+        for (let y = 8; y < h; y += 20) for (let x = 8; x < w; x += 20) {
+            const r = Math.random();
+            g.fillStyle = r < 0.3 ? '#ffd98a' : r < 0.4 ? '#cfe8ff' : '#10151f';
+            g.fillRect(x, y, 11, 12);
+        }
+    });
+
+    const shadows = obj => obj.traverse(m => {
+        if (m.isMesh && m.material.isMeshStandardMaterial && !m.material.transparent) {
+            m.castShadow = m.receiveShadow = true;
+        }
+    });
+
+    const originalBuilding = createDistrictBuilding;
+    createDistrictBuilding = function (...args) {
+        const g = originalBuilding(...args);
+        g.children.slice().forEach(m => {
+            const p = m.geometry.parameters;
+            if (!m.material.isMeshStandardMaterial) {
+                // 移除舊有穿牆光條
+                if (m.geometry.type === 'BoxGeometry' && p.height <= 0.7 && p.width >= 1.8) g.remove(m);
+                return;
+            }
+            if (m.geometry.type === 'BoxGeometry' && p.height > 2) {
+                const map = windows.clone();
+                map.needsUpdate = true;
+                map.repeat.set(Math.max(1, Math.round(p.width / 1.8)), Math.max(1, Math.round(p.height / 3.5)));
+                const side = m.material.clone();
+                side.emissive.set(0xffffff);
+                side.emissiveMap = map;
+                side.emissiveIntensity = 0.85;
+                const top = m.material.clone();
+                m.material = [side, side, top, top, side, side];
+                m.castShadow = m.receiveShadow = true;
+            }
+        });
+        return g;
+    };
+
+    // 人物：圓潤身形、膊頭、膝頭同皮膚質感
+    const originalRunner = create3DRunner;
+    create3DRunner = function (costume, badge) {
+        const g = originalRunner(costume, badge);
+        const u = g.userData;
+        const mat = color => new THREE.MeshStandardMaterial({ color, roughness: 0.65 });
+        const part = (parent, geo, material, x, y, z) => {
+            const m = new THREE.Mesh(geo, material);
+            m.position.set(x, y, z);
+            parent.add(m);
+            return m;
+        };
+        const ball = r => new THREE.SphereGeometry(r, 16, 12);
+        const tube = (a, b, h) => new THREE.CylinderGeometry(a, b, h, 16);
+
+        const torso = g.children.find(m => m.isMesh && m.geometry.parameters.height === 0.62);
+        torso.geometry = tube(0.26, 0.18, 0.62);
+        torso.scale.z = 0.68;
+        const shoulders = part(g, ball(0.26), torso.material, 0, 1.32, 0);
+        shoulders.scale.set(1.08, 0.45, 0.68);
+        part(g, ball(0.19), mat(costume.pants), 0, 0.73, 0).scale.set(1, 0.7, 0.75);
+        part(g, tube(0.075, 0.085, 0.14), mat(0xe8b98f), 0, 1.38, 0);
+
+        [u.leftArm, u.rightArm].forEach(arm => {
+            const upper = arm.children[0];
+            upper.geometry = tube(0.085, 0.062, 0.48);
+            part(arm, ball(0.09), upper.material, 0, 0, 0);
+        });
+        u.knees = [u.leftLeg, u.rightLeg].map(leg => {
+            const [thigh, shoe] = leg.children;
+            const cloth = thigh.material;
+            thigh.geometry = tube(0.105, 0.08, 0.3);
+            thigh.position.y = -0.14;
+            const knee = new THREE.Group();
+            knee.position.y = -0.29;
+            leg.add(knee);
+            part(knee, ball(0.08), cloth, 0, 0, 0);
+            part(knee, tube(0.078, 0.058, 0.27), cloth, 0, -0.13, 0);
+            knee.add(shoe);
+            shoe.position.set(0, -0.27, -0.05);
+            return knee;
+        });
+        shadows(g);
+        return g;
+    };
+
+    const originalTree = createChristmasTree;
+    createChristmasTree = function () {
+        const t = originalTree();
+        const leaf = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.95, flatShading: true });
+        for (let i = 0; i < 4; i++) {
+            const tier = new THREE.Mesh(new THREE.ConeGeometry(1.2 - i * 0.22, 0.7, 14, 1, true), leaf);
+            tier.position.y = 1.05 + i * 0.45;
+            tier.rotation.y = i;
+            t.add(tier);
+        }
+        shadows(t);
+        return t;
+    };
+
+    function realEarth() {
+        const tex = canvasTex(1024, 512, (g, w, h) => {
+            g.fillStyle = '#12477f'; g.fillRect(0, 0, w, h);
+            const blob = (x, y, r, n, color) => {
+                g.fillStyle = color;
+                for (let i = 0; i < n; i++) {
+                    g.beginPath();
+                    g.arc(x + (Math.random() - 0.5) * r * 2, y + (Math.random() - 0.5) * r, 2 + Math.random() * r * 0.2, 0, 7);
+                    g.fill();
+                }
+            };
+            for (let i = 0; i < 11; i++) {
+                const x = Math.random() * w, y = 90 + Math.random() * (h - 180);
+                blob(x, y, 70, 220, '#3f6b36');
+                blob(x, y, 45, 60, '#8a7a48');
+            }
+            for (let i = 0; i < 60; i++) blob(Math.random() * w, Math.random() * h, 45, 25, 'rgba(255,255,255,0.18)');
+            g.fillStyle = '#e8f1f8'; g.fillRect(0, 0, w, 22); g.fillRect(0, h - 22, w, 22);
+        });
+        const globe = new THREE.Mesh(new THREE.SphereGeometry(5.25, 64, 48),
+            new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.18, fog: false }));
+        earthMesh.add(globe);
+        earthMesh.material.visible = false;
+        earthContinentGroup.visible = false;
+        return globe;
+    }
+
+    let globe, road;
+    const originalInit = init3DWorld;
+    init3DWorld = function () {
+        originalInit();
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        scene.children.forEach(l => {
+            if (l.isAmbientLight) l.intensity = 0.3;
+            if (l.isDirectionalLight) {
+                l.color.set(0xcfe0ff);
+                l.position.set(7, 14, 6);
+                l.castShadow = true;
+                l.shadow.mapSize.set(2048, 2048);
+                Object.assign(l.shadow.camera, { left: -14, right: 14, top: 24, bottom: -18, near: 1, far: 60 });
+                l.shadow.bias = -0.0008;
+            }
+        });
+        scene.add(new THREE.HemisphereLight(0x8fb4ff, 0x3a2a1c, 0.65));
+        [-4, 4].forEach(x => {
+            const lamp = new THREE.PointLight(0xffb366, 0.8, 16);
+            lamp.position.set(x, 3.5, -3);
+            scene.add(lamp);
+        });
+
+        road = canvasTex(256, 256, speckle('#4a4d52', 5000, ['#3a3d42', '#5d6066', '#43464b']), 3, 64);
+        roadMesh.material = new THREE.MeshStandardMaterial({ map: road, roughness: 0.6, metalness: 0.15 });
+        roadMesh.receiveShadow = true;
+
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 160),
+            new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, speckle('#14171d', 2500, ['#0f1217', '#1d2128']), 20, 60), roughness: 0.95 }));
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.set(0, -0.03, -65);
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        scene.children.filter(o => o.isGroup).forEach(shadows);
+        globe = realEarth();
+    };
+
+    const originalAnimate = animate3D;
+    animate3D = function () {
+        originalAnimate();
+        if (!road) return;
+        const boost = Math.max(p1SprintBoost, p2SprintBoost);
+        road.offset.y = (road.offset.y + 0.06 * boost) % 1;
+        [runnerP1, runnerP2].forEach((r, i) => {
+            if (!r) return;
+            const phase = i === 0 ? p1RunCycle : p2RunCycle + Math.PI * 0.5;
+            r.userData.knees[0].rotation.x = -Math.max(0, -Math.cos(phase)) * 1.3;
+            r.userData.knees[1].rotation.x = -Math.max(0, Math.cos(phase)) * 1.3;
+            r.rotation.x = -0.08;
+        });
+        // 升溫時地球轉紅
+        const heat = Math.min(1, Math.max(0, earthHeatLevel - 0.4) * 1.6);
+        globe.material.color.setRGB(1, 1 - heat * 0.45, 1 - heat * 0.65);
+    };
+})();
+</script>
+
+</body></html>
